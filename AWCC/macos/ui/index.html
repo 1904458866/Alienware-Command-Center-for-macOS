@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:">
+<title>Alienware Command Center</title>
+<style>/* STYLE */</style>
+</head>
+<body data-page="fx" data-tab="light">
+<!-- ICONS -->
+<nav id="rail" aria-label="功能导航">
+  <button class="brand" title="Alienware Command Center" aria-label="主页" data-page="home"><svg class="i"><use href="#icon-alien"/></svg></button>
+  <div id="navigation"></div>
+</nav>
+<main>
+  <section id="editor">
+    <div id="devices">
+      <button class="device-icon" title="AW610M 设备信息" aria-label="查看设备信息" data-action="info"><svg class="i"><use href="#icon-mouse"/></svg></button>
+      <div class="device-name"><span>AW610M</span><small id="linkText"></small></div>
+      <div class="spacer"></div>
+      <div id="quick" class="row"></div>
+    </div>
+    <section id="stage" aria-label="鼠标预览">
+      <button id="batteryLink" data-page="battery" title="查看电量记录"></button>
+      <div id="stageAction"></div>
+      <div id="product">
+        <!-- MOUSE -->
+      </div>
+      <div id="stageBottom"></div>
+    </section>
+    <aside>
+      <div id="tabs" role="tablist" aria-label="外设设置"></div>
+      <div id="panel" class="scroll"></div>
+      <div id="footer"></div>
+    </aside>
+  </section>
+  <section id="page" class="scroll" hidden></section>
+</main>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+<div id="modal" hidden><section role="dialog" aria-modal="true" aria-labelledby="dialogTitle"></section></div>
+<script>
+"use strict";
+/* MODEL */
+/* APP */
+</script>
+</body>
+</html>

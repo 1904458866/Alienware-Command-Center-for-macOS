@@ -1,0 +1,12 @@
+[package]
+name = "awcc"
+version = "2.2.1"
+authors = ["白云"]
+edition = "2021"
+description = "Alienware Command Center for macOS – AW610M"
+license = "MIT"
+
+[dependencies]
+hidapi = { version = "2.6", features = ["macos-shared-device"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

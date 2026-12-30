@@ -1,0 +1,42 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+
+output=${1:-"$PWD/dist"}
+version=$(awk -F '"' '/^version = / {print $2; exit}' Cargo.toml)
+export MACOSX_DEPLOYMENT_TARGET=11.0
+cargo build --locked --release
+binary="${CARGO_TARGET_DIR:-target}/release/awcc"
+arch=$(lipo -archs "$binary")
+name="Alienware Command Center"
+app="$output/$name.app"
+archive="$output/AWCC-$version-zh-CN-$arch.zip"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+install -m 755 "$binary" "$app/Contents/MacOS/AWCC"
+install -m 644 ../LICENSE macos/assets/inter-OFL.txt macos/ASSETS.md macos/AWCC.icns "$app/Contents/Resources/"
+
+cat > "$app/Contents/Info.plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+    <key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
+    <key>CFBundleDisplayName</key><string>$name</string>
+    <key>CFBundleExecutable</key><string>AWCC</string>
+    <key>CFBundleIdentifier</key><string>local.aw610m.controlcenter</string>
+    <key>CFBundleName</key><string>$name</string>
+    <key>CFBundleIconFile</key><string>AWCC</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleShortVersionString</key><string>$version</string>
+    <key>CFBundleVersion</key><string>$version</string>
+    <key>NSHumanReadableCopyright</key><string>© 2026 白云</string>
+    <key>LSUIElement</key><true/>
+    <key>LSMinimumSystemVersion</key><string>$MACOSX_DEPLOYMENT_TARGET</string>
+    <key>NSHighResolutionCapable</key><true/>
+    <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
+</dict></plist>
+EOF
+plutil -lint "$app/Contents/Info.plist"
+codesign --force --sign - "$app"
+codesign --verify --deep --strict "$app"
+ditto -c -k --keepParent --norsrc --noextattr "$app" "$archive"
+printf '%s\n' "$app" "$archive"
