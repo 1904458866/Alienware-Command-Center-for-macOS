@@ -1,15 +1,28 @@
 <p align="center">
-  <img src="AWCC/macos/AlienHead.png" width="68" alt="">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/alien_head_dark.png">
+    <img src="AWCC/macos/AlienHead.png" height="52" alt="">
+  </picture>
 </p>
 <h1 align="center">Alienware Command Center for macOS</h1>
 <p align="center">
   <strong>English</strong> &nbsp;·&nbsp; <a href="README.zh-CN.md">简体中文</a>
 </p>
 <p align="center">
-  Configure Alienware mice on your Mac. Tune DPI, assign buttons and preview lighting before saving to the mouse.
+  AWCC for Mac is an unofficial app for seven Alienware gaming mice.<br>
+  Set DPI, remap buttons, preview AlienFX RGB lighting and track battery life.
 </p>
 <p align="center">
-  <a href="#device-support">Device support</a> &nbsp;·&nbsp; <a href="#build-and-install">Build and install</a> &nbsp;·&nbsp; <a href="#first-connection">First connection</a>
+  <a href="https://github.com/1904458866/Alienware-Command-Center-for-macOS/releases/download/v2.3.0/AWCC-2.3.0-universal.dmg"><img src="docs/download-en.png" width="260" alt="Download the universal DMG for macOS"></a>
+</p>
+<p align="center">
+  <a href="https://github.com/1904458866/Alienware-Command-Center-for-macOS/releases/latest"><img src="https://img.shields.io/github/v/release/1904458866/Alienware-Command-Center-for-macOS?color=087576" alt="Latest release"></a>
+  <a href="https://github.com/1904458866/Alienware-Command-Center-for-macOS/releases"><img src="https://img.shields.io/github/downloads/1904458866/Alienware-Command-Center-for-macOS/total?color=087576" alt="Total release asset downloads"></a>
+  <img src="https://img.shields.io/badge/macOS-11%2B-087576" alt="macOS 11 or later">
+  <img src="https://img.shields.io/badge/Mac-Intel%20%26%20Apple%20silicon-087576" alt="Intel and Apple silicon">
+</p>
+<p align="center">
+  <a href="#device-support">Supported mice</a> &nbsp;·&nbsp; <a href="#download-and-install">Installation and ZIP files</a> &nbsp;·&nbsp; <a href="#first-connection">First connection</a>
 </p>
 
 ![AW610M dashboard with current DPI, polling rate, battery level and onboard macro usage](docs/screenshots/home-en.png)
@@ -45,18 +58,24 @@ The AW720M also supports input tests over Bluetooth. Use USB or its receiver to 
 
 **Hardware verification.** Read-only checks on an AW610M receiver covered firmware, DPI, lighting, battery, button mappings and macro slots. The other six models use device definitions from the original Dell package. Hardware verification is pending, particularly for lighting readback and multi-page macros.
 
-## Build and install
+## Download and install
 
-Requires macOS 11 or later, stable Rust and Xcode Command Line Tools with Swift and the macOS SDK. Opening at login requires macOS 13 or later.
+Download the [universal DMG](https://github.com/1904458866/Alienware-Command-Center-for-macOS/releases/download/v2.3.0/AWCC-2.3.0-universal.dmg) for macOS 11 or later. It runs natively on Intel and Apple silicon. Open the disk image and drag **Alienware Command Center** into **Applications**. If you're updating, save your edits and quit the previous version first.
 
-Run these commands from the repository root.
+[Apple silicon ZIP](https://github.com/1904458866/Alienware-Command-Center-for-macOS/releases/download/v2.3.0/AWCC-2.3.0-arm64.zip) · [Intel ZIP](https://github.com/1904458866/Alienware-Command-Center-for-macOS/releases/download/v2.3.0/AWCC-2.3.0-x86_64.zip) · [SHA-256 checksums](https://github.com/1904458866/Alienware-Command-Center-for-macOS/releases/download/v2.3.0/SHA256SUMS.txt) · [Release notes](https://github.com/1904458866/Alienware-Command-Center-for-macOS/releases/latest)
+
+The app uses an ad hoc signature and has not been notarized by Apple. macOS may block the first launch. AWCC uses the built-in macOS HID interface, so you don't need a separate Alienware mouse driver. Opening at login requires macOS 13 or later.
+
+### Build from source
+
+Install stable Rust and the Xcode Command Line Tools with Swift and the macOS SDK. Run these commands from the repository root.
 
 ```sh
 cd AWCC
 ./scripts/build-macos.sh
 ```
 
-Move `AWCC/dist/Alienware Command Center.app` to **Applications** and open it. The script also creates a ZIP for the build Mac’s architecture. Local builds use an ad hoc signature and are not notarized by Apple.
+The script creates `AWCC/dist/Alienware Command Center.app` and a ZIP for the build Mac’s architecture.
 
 ## First connection
 

@@ -1,15 +1,28 @@
 <p align="center">
-  <img src="AWCC/macos/AlienHead.png" width="68" alt="">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/alien_head_dark.png">
+    <img src="AWCC/macos/AlienHead.png" height="52" alt="">
+  </picture>
 </p>
 <h1 align="center">Alienware Command Center for macOS</h1>
 <p align="center">
   <a href="README.md">English</a> &nbsp;·&nbsp; <strong>简体中文</strong>
 </p>
 <p align="center">
-  在 Mac 上管理 Alienware 鼠标。调整 DPI、绑定按键、预览灯光，确认后再保存到鼠标。
+  AWCC for Mac 是一款非官方的外星人鼠标配置工具，支持七款 Alienware 游戏鼠标。<br>
+  调整 DPI、重新绑定按键、预览 AlienFX RGB 灯光，还能查看电量变化。
 </p>
 <p align="center">
-  <a href="#设备支持">设备支持</a> &nbsp;·&nbsp; <a href="#构建与安装">构建与安装</a> &nbsp;·&nbsp; <a href="#首次连接">首次连接</a>
+  <a href="https://github.com/1904458866/Alienware-Command-Center-for-macOS/releases/download/v2.3.0/AWCC-2.3.0-universal.dmg"><img src="docs/download-zh.png" width="260" alt="下载 macOS 通用版 DMG"></a>
+</p>
+<p align="center">
+  <a href="https://github.com/1904458866/Alienware-Command-Center-for-macOS/releases/latest"><img src="https://img.shields.io/github/v/release/1904458866/Alienware-Command-Center-for-macOS?color=087576" alt="最新版本"></a>
+  <a href="https://github.com/1904458866/Alienware-Command-Center-for-macOS/releases"><img src="https://img.shields.io/github/downloads/1904458866/Alienware-Command-Center-for-macOS/total?color=087576" alt="发布附件累计下载次数"></a>
+  <img src="https://img.shields.io/badge/macOS-11%2B-087576" alt="macOS 11 或更高版本">
+  <img src="https://img.shields.io/badge/Mac-Intel%20%26%20Apple%20silicon-087576" alt="支持 Intel 和 Apple 芯片">
+</p>
+<p align="center">
+  <a href="#设备支持">设备支持</a> &nbsp;·&nbsp; <a href="#下载与安装">安装说明与分架构下载</a> &nbsp;·&nbsp; <a href="#首次连接">首次连接</a>
 </p>
 
 ![AW610M 主页，显示当前 DPI、回报率、电量与板载宏槽占用](docs/screenshots/home-zh.png)
@@ -45,18 +58,24 @@ AW720M 通过蓝牙连接时仅支持输入测试，调整板载设置请使用 
 
 **实机验证范围**　已通过 AW610M 接收器只读核对固件、DPI、灯光、电量、按键映射和宏槽。新增六款依据 Dell 官方原包中的设备定义适配。灯光回读和长宏分页等功能仍需在对应硬件上验证。
 
-## 构建与安装
+## 下载与安装
 
-需要 macOS 11 或更高版本、稳定版 Rust，以及包含 Swift 和 macOS SDK 的 Xcode 命令行工具。登录时自动启动需要 macOS 13 或更高版本。
+下载 [macOS 通用版 DMG](https://github.com/1904458866/Alienware-Command-Center-for-macOS/releases/download/v2.3.0/AWCC-2.3.0-universal.dmg)，适用于 macOS 11 及以上版本，原生支持 Intel 和 Apple 芯片。打开 DMG，将 **Alienware Command Center** 拖入「应用程序」。升级前请先保存编辑并退出旧版。
 
-在仓库根目录运行以下命令。
+[Apple 芯片版 ZIP](https://github.com/1904458866/Alienware-Command-Center-for-macOS/releases/download/v2.3.0/AWCC-2.3.0-arm64.zip) · [Intel 版 ZIP](https://github.com/1904458866/Alienware-Command-Center-for-macOS/releases/download/v2.3.0/AWCC-2.3.0-x86_64.zip) · [SHA-256 校验值](https://github.com/1904458866/Alienware-Command-Center-for-macOS/releases/download/v2.3.0/SHA256SUMS.txt) · [版本说明](https://github.com/1904458866/Alienware-Command-Center-for-macOS/releases/latest)
+
+应用使用本地临时签名，未经 Apple 公证，macOS 可能会阻止首次打开。AWCC 通过 macOS 内置的 HID 接口连接鼠标，无需单独安装外星人鼠标驱动。登录时自动启动需要 macOS 13 或更高版本。
+
+### 从源码构建
+
+安装稳定版 Rust 和包含 Swift、macOS SDK 的 Xcode 命令行工具，然后在仓库根目录运行以下命令。
 
 ```sh
 cd AWCC
 ./scripts/build-macos.sh
 ```
 
-将 `AWCC/dist/Alienware Command Center.app` 移到「应用程序」并打开。脚本同时生成适用于构建机架构的 ZIP 压缩包。本机构建使用临时签名，未经 Apple 公证。
+脚本会生成 `AWCC/dist/Alienware Command Center.app` 和适用于构建机架构的 ZIP 压缩包。
 
 ## 首次连接
 
