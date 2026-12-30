@@ -22,12 +22,14 @@
   <img src="https://img.shields.io/badge/Mac-Intel%20%26%20Apple%20silicon-087576" alt="Intel and Apple silicon">
 </p>
 <p align="center">
-  <a href="#device-support">Supported mice</a> &nbsp;·&nbsp; <a href="#download-and-install">Installation and ZIP files</a> &nbsp;·&nbsp; <a href="#first-connection">First connection</a>
+  <a href="#device-support">Supported mice</a> &nbsp;·&nbsp; <a href="#download-and-install">Installation and ZIP files</a> &nbsp;·&nbsp; <a href="#first-connection">First connection</a> &nbsp;·&nbsp; <a href="#contribute">Contribute</a>
 </p>
 
 ![AW610M dashboard with current DPI, polling rate, battery level and onboard macro usage](docs/screenshots/home-en.png)
 
 The dashboard shows the connected mouse, its firmware and its onboard settings. The menu bar keeps the current DPI and battery level in reach when you close the window.
+
+If AWCC works well for you, please give the project a **Star** on GitHub. You can also [share your test results](https://github.com/1904458866/Alienware-Command-Center-for-macOS/issues/new?template=device-report.md) or [send a pull request](CONTRIBUTING.md#send-a-change).
 
 ## Inside the app
 
@@ -86,8 +88,20 @@ The script creates `AWCC/dist/Alienware Command Center.app` and a ZIP for the bu
 
 Presets and optional 30-day battery history stay on this Mac, grouped by model. Closing the window keeps the app running. **⌘Q** stops monitoring and quits.
 
-## Project and licensing
+## Contribute
 
-Developed and maintained by **白云 (Baiyun)**. This is an independent project with no affiliation with Dell.
+Have one of the six models awaiting hardware verification? [Send a device report](https://github.com/1904458866/Alienware-Command-Center-for-macOS/issues/new?template=device-report.md) with your mouse model, connection type, macOS version and what worked. A read-only check is enough.
 
-The code is available under the [MIT License](LICENSE). Inter is distributed under the [SIL Open Font License 1.1](AWCC/macos/assets/inter-OFL.txt). Dell and Alienware images, trademarks and derived artwork remain the property of their respective owners and are excluded from the code license. See [asset sources and verification notes](AWCC/macos/ASSETS.md).
+If you fix a bug, improve a translation or add device support, please send a [pull request](https://github.com/1904458866/Alienware-Command-Center-for-macOS/compare) to `main`. I review and merge contributions here so everyone can use the improvements. See the [contribution guide](CONTRIBUTING.md) to get started.
+
+## Attribution and licensing
+
+Created and maintained by **白云 (Baiyun)**. This project is independent of Dell.
+
+The code is licensed under the [MIT License](LICENSE). **Keep the original credit** `Copyright (c) 2026 白云` and the permission notice in all copies or substantial portions of the software, including modified versions. The macOS build script includes `LICENSE` in the app bundle.
+
+When publishing a modified version, please also credit the original project in your README or About screen.
+
+> Based on [Alienware Command Center for macOS](https://github.com/1904458866/Alienware-Command-Center-for-macOS) by 白云 (Baiyun).
+
+Inter is distributed under the [SIL Open Font License 1.1](AWCC/macos/assets/inter-OFL.txt). Dell and Alienware images, trademarks and derived artwork belong to their respective owners and are excluded from the code license. See [asset sources and verification notes](AWCC/macos/ASSETS.md).

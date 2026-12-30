@@ -22,12 +22,14 @@
   <img src="https://img.shields.io/badge/Mac-Intel%20%26%20Apple%20silicon-087576" alt="支持 Intel 和 Apple 芯片">
 </p>
 <p align="center">
-  <a href="#设备支持">设备支持</a> &nbsp;·&nbsp; <a href="#下载与安装">安装说明与分架构下载</a> &nbsp;·&nbsp; <a href="#首次连接">首次连接</a>
+  <a href="#设备支持">设备支持</a> &nbsp;·&nbsp; <a href="#下载与安装">安装说明与分架构下载</a> &nbsp;·&nbsp; <a href="#首次连接">首次连接</a> &nbsp;·&nbsp; <a href="#参与维护">参与维护</a>
 </p>
 
 ![AW610M 主页，显示当前 DPI、回报率、电量与板载宏槽占用](docs/screenshots/home-zh.png)
 
 主页按当前连接的鼠标显示型号、固件和板载设置。关闭窗口后，仍可在菜单栏查看 DPI 和电量。
+
+如果觉得好用，欢迎在 GitHub 给项目点个 **Star**。你也可以[反馈实机体验](https://github.com/1904458866/Alienware-Command-Center-for-macOS/issues/new?template=device-report.md)或[提交改进](CONTRIBUTING.md#提交改进)，一起维护这个项目。
 
 ## 界面预览
 
@@ -86,8 +88,20 @@ cd AWCC
 
 预设和可选的 30 天电量记录按型号保存在这台 Mac 上。关闭窗口后应用继续运行，按 **⌘Q** 停止监测并退出。
 
-## 项目与许可
+## 参与维护
+
+如果你手头有尚待验证的六款鼠标之一，欢迎[提交实机反馈](https://github.com/1904458866/Alienware-Command-Center-for-macOS/issues/new?template=device-report.md)，告诉我们型号、连接方式、macOS 版本和哪些功能可以正常使用。只读检查即可，无需改动鼠标的板载设置。
+
+修复了问题、改进了翻译或适配了新设备？欢迎按[贡献指南](CONTRIBUTING.md#简体中文)向 `main` 提交 [Pull Request](https://github.com/1904458866/Alienware-Command-Center-for-macOS/compare)。我会审核并合并合适的改动，让大家都能用上这些改进。
+
+## 二次开发与署名
 
 由 **白云** 开发和维护。本项目独立于 Dell，非官方产品。
 
-程序代码采用 [MIT 许可证](LICENSE)。Inter 字体采用 [SIL Open Font License 1.1](AWCC/macos/assets/inter-OFL.txt)。Dell 和 Alienware 的图片、商标及衍生图形归各自权利人所有，不在代码许可范围内。详见[素材来源与核验记录](AWCC/macos/ASSETS.md)。
+根据 [MIT 许可证](LICENSE)，**二次开发和分发时必须保留原作者署名** `Copyright (c) 2026 白云` 和许可声明。这适用于软件的所有副本或其实质性部分。项目打包脚本已将 `LICENSE` 放入应用包。
+
+发布修改版时，也请在 README 或应用「关于」页面注明原项目。可以直接使用下面这行署名。
+
+> 本项目基于白云开发的 [Alienware Command Center for macOS](https://github.com/1904458866/Alienware-Command-Center-for-macOS) 修改。
+
+Inter 字体采用 [SIL Open Font License 1.1](AWCC/macos/assets/inter-OFL.txt)。Dell 和 Alienware 的图片、商标及衍生图形归各自权利人所有，不在代码许可范围内。详见[素材来源与核验记录](AWCC/macos/ASSETS.md)。
