@@ -4,8 +4,8 @@ final class ControlToolbar: NSObject, NSToolbarDelegate {
     private let bar = NSToolbar(identifier: "AW610M.Controls")
     private let heading = NSTextField(labelWithString: "")
     private let back = NSToolbarItem(itemIdentifier: .init("back"))
-    private lazy var views = NSToolbarItemGroup(itemIdentifier: .init("views"), titles: ["俯视", "侧视"],
-        selectionMode: .selectOne, labels: ["俯视图", "侧视图"], target: self, action: #selector(selectView))
+    private lazy var views = NSToolbarItemGroup(itemIdentifier: .init("views"), titles: [tr("俯视", "Top"), tr("侧视", "Side")],
+        selectionMode: .selectOne, labels: [tr("俯视图", "Top view"), tr("侧视图", "Side view")], target: self, action: #selector(selectView))
     private let perform: (String) -> Void
     private let identifiers: [NSToolbarItem.Identifier] = [
         .init("back"), .init("heading"), .flexibleSpace, .init("views"), .space,
@@ -15,7 +15,7 @@ final class ControlToolbar: NSObject, NSToolbarDelegate {
     init(window: NSWindow, perform: @escaping (String) -> Void) {
         self.perform = perform
         super.init()
-        views.label = "鼠标视角"
+        views.label = tr("鼠标视角", "Mouse view")
         views.autovalidates = false
         views.controlRepresentation = .expanded
         views.selectedIndex = 0
@@ -54,19 +54,19 @@ final class ControlToolbar: NSObject, NSToolbarDelegate {
         case "back":
             item = back
             item.isNavigational = true
-            item.label = "返回"
+            item.label = tr("返回", "Back")
             symbol = "chevron.backward"
         case "test":
             item = NSToolbarItem(itemIdentifier: id)
-            item.label = "鼠标测试"
+            item.label = tr("鼠标测试", "Mouse test")
             symbol = "waveform.path.ecg"
         case "info":
             item = NSToolbarItem(itemIdentifier: id)
-            item.label = "设备信息"
+            item.label = tr("设备信息", "Device info")
             symbol = "info.circle"
         case "refresh":
             item = NSToolbarItem(itemIdentifier: id)
-            item.label = "重新读取鼠标"
+            item.label = tr("重新读取鼠标", "Refresh mouse settings")
             symbol = "arrow.clockwise"
         default: return nil
         }

@@ -1,4 +1,4 @@
-use crate::device::{PIDS, VID};
+use crate::device::{model_for, DeviceError, Model, AW720M_BT};
 use crate::protocol::{Mouse, Outcome, Report, Transport};
 use hidapi::{HidApi, HidDevice};
 use serde::Serialize;
@@ -11,6 +11,7 @@ pub struct Endpoint {
     #[serde(skip)]
     path: CString,
     pub pid: u16,
+    pub model: &'static Model,
     pub product: Option<String>,
     pub manufacturer: Option<String>,
     pub release: u16,
@@ -18,40 +19,42 @@ pub struct Endpoint {
     pub location: Option<u32>,
 }
 
-pub fn discover() -> Outcome<Option<Endpoint>> {
-    let api = HidApi::new().map_err(|e| format!("无法枚举 HID 设备，{e}"))?;
-    let devices: Vec<_> = api
-        .device_list()
-        .filter(|d| {
-            d.vendor_id() == VID
-                && PIDS.contains(&d.product_id())
-                && d.usage_page() == 0xff00
-                && d.usage() == 1
-        })
-        .collect();
-    let selected = PIDS
-        .iter()
-        .find_map(|pid| devices.iter().find(|d| d.product_id() == *pid));
-    let Some(info) = selected else {
-        return Ok(None);
-    };
-    if devices
-        .iter()
-        .filter(|d| d.product_id() == info.product_id())
-        .count()
-        > 1
-    {
-        return Err("检测到多个同模式的 AW610M，请只保留一个连接".into());
+pub fn discover() -> Outcome<Vec<Endpoint>> {
+    let api = HidApi::new()
+        .map_err(|e| DeviceError::new("无法枚举 HID 设备，{0}", vec![e.to_string()]))?;
+    let mut devices = Vec::new();
+    for info in api.device_list() {
+        let pid = info.product_id();
+        let Some(model) = model_for(pid) else {
+            continue;
+        };
+        let usage = if pid == AW720M_BT {
+            (1, 2)
+        } else {
+            (0xff00, 1)
+        };
+        if info.vendor_id() != model.vid || (info.usage_page(), info.usage()) != usage {
+            continue;
+        }
+        devices.push(Endpoint {
+            path: info.path().to_owned(),
+            pid,
+            model,
+            interface: info.interface_number(),
+            product: info.product_string().map(str::to_owned),
+            manufacturer: info.manufacturer_string().map(str::to_owned),
+            release: info.release_number(),
+            location: None,
+        });
     }
-    Ok(Some(Endpoint {
-        path: info.path().to_owned(),
-        pid: info.product_id(),
-        interface: info.interface_number(),
-        product: info.product_string().map(str::to_owned),
-        manufacturer: info.manufacturer_string().map(str::to_owned),
-        release: info.release_number(),
-        location: None,
-    }))
+    devices.sort_by_key(|ep| (ep.pid == AW720M_BT, ep.wireless(), ep.pid));
+    if let Some(pair) = devices.windows(2).find(|pair| pair[0].pid == pair[1].pid) {
+        return Err(DeviceError::new(
+            "检测到多个同模式的 {0}，请只保留一个连接",
+            vec![pair[0].model.name.into()],
+        ));
+    }
+    Ok(devices)
 }
 
 #[derive(Default)]
@@ -59,6 +62,7 @@ pub struct Notices {
     pub dpi: bool,
     pub rf: Option<bool>,
     pub battery: Option<Report>,
+    pub profile: bool,
 }
 
 pub struct MacHid {
@@ -68,15 +72,23 @@ pub struct MacHid {
 }
 
 impl Endpoint {
+    pub fn wireless(&self) -> bool {
+        self.model.receiver == Some(self.pid)
+    }
+
     pub fn open(&mut self) -> Outcome<Mouse<MacHid>> {
-        let api = HidApi::new().map_err(|e| format!("无法初始化 HID，{e}"))?;
+        let api = HidApi::new()
+            .map_err(|e| DeviceError::new("无法初始化 HID，{0}", vec![e.to_string()]))?;
         api.set_open_exclusive(false);
-        let dev = api
-            .open_path(&self.path)
-            .map_err(|e| format!("无法打开 AW610M 控制接口，{e}"))?;
+        let dev = api.open_path(&self.path).map_err(|e| {
+            DeviceError::new(
+                "无法打开 {0} 控制接口，{1}",
+                vec![self.model.name.into(), e.to_string()],
+            )
+        })?;
         self.location = Some(
             dev.get_location_id()
-                .map_err(|e| format!("无法取得 USB 位置，{e}"))?,
+                .map_err(|e| DeviceError::new("无法取得 USB 位置，{0}", vec![e.to_string()]))?,
         );
         Ok(Mouse {
             io: MacHid {
@@ -100,14 +112,18 @@ impl MacHid {
         match self.dev.read_timeout(&mut r[1..], ms) {
             Ok(0) => Ok(None),
             Ok(64) => Ok(Some(r)),
-            Ok(n) => Err(format!("HID 应答不完整，收到 {n} / 64 字节")),
-            Err(e) => Err(format!("读取鼠标失败，{e}")),
+            Ok(n) => Err(DeviceError::new(
+                "HID 应答不完整，收到 {0} / 64 字节",
+                vec![n.to_string()],
+            )),
+            Err(e) => Err(DeviceError::new("读取鼠标失败，{0}", vec![e.to_string()])),
         }
     }
 
     fn record(&mut self, r: &Report) {
-        if r[1] == 0xc0 && matches!(r[2], 0..=2 | 8..=10) {
-            self.reports.insert(format!("C0 {:02X}", r[2]), r[1..].to_vec());
+        if r[1] == 0xc0 && matches!(r[2], 0..=2 | 8..=10 | 0x73) {
+            self.reports
+                .insert(format!("C0 {:02X}", r[2]), r[1..].to_vec());
         }
     }
 
@@ -120,6 +136,7 @@ impl MacHid {
             7 if r[3] == 10 && (matches!(r[13], 66 | 71) || r[14] == 67) => self.pending.dpi = true,
             9 if r[3] >= 1 => self.pending.rf = Some(r[5] == 0xcc),
             10 if r[3] >= 4 => self.pending.battery = Some(r),
+            0x76 if r[3] >= 1 => self.pending.profile = true,
             _ => {}
         }
     }
@@ -137,9 +154,12 @@ impl Transport for MacHid {
         let written = self
             .dev
             .write(packet)
-            .map_err(|e| format!("发送 HID 指令失败，{e}"))?;
+            .map_err(|e| DeviceError::new("发送 HID 指令失败，{0}", vec![e.to_string()]))?;
         if written != packet.len() {
-            return Err(format!("HID 指令仅发出 {written} 字节"));
+            return Err(DeviceError::new(
+                "HID 指令仅发出 {0} 字节",
+                vec![written.to_string()],
+            ));
         }
         let deadline = Instant::now() + Duration::from_millis(800);
         while let Some(remaining) = deadline.checked_duration_since(Instant::now()) {
@@ -152,6 +172,9 @@ impl Transport for MacHid {
             }
             self.notice(r);
         }
-        Err(format!("鼠标未响应 {:02X}/{:02X}", packet[1], packet[2]))
+        Err(DeviceError::new(
+            "鼠标未响应 {0}",
+            vec![format!("{:02X}/{:02X}", packet[1], packet[2])],
+        ))
     }
 }

@@ -1,3 +1,21 @@
+#[derive(Debug, serde::Serialize)]
+pub struct DeviceError {
+    pub text: &'static str,
+    pub args: Vec<String>,
+}
+
+impl DeviceError {
+    pub fn new(text: &'static str, args: Vec<String>) -> Self {
+        Self { text, args }
+    }
+}
+
+impl From<&'static str> for DeviceError {
+    fn from(text: &'static str) -> Self {
+        Self::new(text, Vec::new())
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default)]
 pub struct SaveFlags {
     pub profile: bool,
@@ -10,12 +28,87 @@ pub struct SaveFlags {
 /// One 6-byte macro action: [type, modifiers, key1, key2, delay_lo, delay_hi].
 pub type Action = [u8; 6];
 
-pub const VID: u16 = 0x0461;
-/// Wired mode (USB directly into the mouse).
 pub const PID: u16 = 0x4E9D;
-/// Wireless mode (the USB dongle). Same HID protocol, different USB PID.
 pub const PID_DONGLE: u16 = 0x4EC0;
-pub const PIDS: [u16; 2] = [PID, PID_DONGLE];
+pub const AW720M_BT: u16 = 0x8206;
+
+#[derive(Debug, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Model {
+    pub name: &'static str,
+    pub vid: u16,
+    pub wired: Option<u16>,
+    pub receiver: Option<u16>,
+    pub buttons: &'static [u8],
+    pub zones: &'static [&'static str],
+    pub max_mode: u8,
+    pub levels: usize,
+    pub max_dpi: u16,
+    pub lod: &'static [u8],
+    pub slots: u8,
+}
+
+const SIX_KEYS: &[u8] = &[1, 2, 3, 4, 5, 9];
+const SEVEN_KEYS: &[u8] = &[1, 2, 3, 4, 5, 9, 10];
+const LOGO: &[&str] = &["外星人徽标"];
+
+pub static MODELS: &[Model] = &[
+    Model {
+        name: "AW310M", vid: 0x0461, wired: None, receiver: Some(0x4E9F),
+        buttons: SIX_KEYS, zones: &["灯条"], max_mode: 1,
+        levels: 3, max_dpi: 12000, lod: &[], slots: 10,
+    },
+    Model {
+        name: "AW510M", vid: 0x0461, wired: Some(0x4E9E), receiver: None,
+        buttons: &[1, 2, 3, 4, 5, 6, 7, 8, 9, 10], zones: &["整机灯光"], max_mode: 6,
+        levels: 5, max_dpi: 16000, lod: &[0, 2, 4, 6], slots: 10,
+    },
+    Model {
+        name: "AW610M", vid: 0x0461, wired: Some(PID), receiver: Some(PID_DONGLE),
+        buttons: SEVEN_KEYS, zones: &["外星人徽标", "灯条"], max_mode: 6,
+        levels: 5, max_dpi: 16000, lod: &[0, 2, 4, 6], slots: 10,
+    },
+    Model {
+        name: "AW320M", vid: 0x413C, wired: Some(0x302A), receiver: None,
+        buttons: SIX_KEYS, zones: LOGO, max_mode: 5,
+        levels: 5, max_dpi: 19000, lod: &[6, 2], slots: 10,
+    },
+    Model {
+        name: "AW620M", vid: 0x413C, wired: Some(0x302E), receiver: Some(0x302D),
+        buttons: SEVEN_KEYS, zones: &["外星人徽标", "侧灯", "滚轮"], max_mode: 5,
+        levels: 5, max_dpi: 26000, lod: &[6, 2], slots: 10,
+    },
+    Model {
+        name: "AW720M", vid: 0x413C, wired: Some(0x3028), receiver: Some(0x3029),
+        buttons: &[1, 2, 3, 4, 5, 6, 7, 9], zones: LOGO, max_mode: 5,
+        levels: 5, max_dpi: 26000, lod: &[6, 2], slots: 10,
+    },
+    Model {
+        name: "Alienware Pro Mouse", vid: 0x413C, wired: Some(0x211F), receiver: Some(0x2120),
+        buttons: SIX_KEYS, zones: &[], max_mode: 0,
+        levels: 5, max_dpi: 26000, lod: &[6, 2], slots: 40,
+    },
+];
+
+pub fn model_for(pid: u16) -> Option<&'static Model> {
+    MODELS.iter().find(|m| {
+        m.wired == Some(pid) || m.receiver == Some(pid) || (pid == AW720M_BT && m.name == "AW720M")
+    })
+}
+
+impl Model {
+    pub fn pro(&self) -> bool {
+        self.name == "Alienware Pro Mouse"
+    }
+
+    pub fn wide_dpi(&self) -> bool {
+        matches!(self.name, "AW620M" | "AW720M" | "Alienware Pro Mouse")
+    }
+
+    pub fn has_battery(&self, pid: u16) -> bool {
+        self.receiver == Some(pid) || self.wide_dpi()
+    }
+}
 
 /// HID usage IDs used by the mouse macro engine (AWCC's VK -> HID table).
 pub fn key_code(name: &str) -> Option<u8> {
@@ -55,7 +148,7 @@ pub fn modifier_bit(name: &str) -> Option<u8> {
 }
 
 /// Build macro actions from e.g. "ctrl+a hello delay:100".
-pub fn parse_macro(spec: &str) -> Result<Vec<Action>, String> {
+pub fn parse_macro(spec: &str) -> Result<Vec<Action>, DeviceError> {
     let mut toks: Vec<String> = Vec::new();
     for tok in spec.split_whitespace() {
         if tok.starts_with("delay:") || tok.contains('+') || key_code(tok).is_some()
@@ -69,7 +162,7 @@ pub fn parse_macro(spec: &str) -> Result<Vec<Action>, String> {
     let mut actions = Vec::new();
     for tok in toks {
         if let Some(ms) = tok.strip_prefix("delay:") {
-            let ms: u16 = ms.parse().map_err(|_| "延时无效，请用 delay:100 表示等待 100 毫秒".to_string())?;
+            let ms: u16 = ms.parse().map_err(|_| "延时无效，请用 delay:100 表示等待 100 毫秒")?;
             actions.push([1, 0, 0, 0, ms as u8, (ms >> 8) as u8]);
             continue;
         }
@@ -81,7 +174,7 @@ pub fn parse_macro(spec: &str) -> Result<Vec<Action>, String> {
             } else if let Some(k) = key_code(part) {
                 keys.push(k);
             } else {
-                return Err(format!("无法识别按键 {:?}", part));
+                return Err(DeviceError::new("无法识别按键 {0}", vec![format!("{part:?}")]));
             }
         }
         if !(1..=2).contains(&keys.len()) {
@@ -98,5 +191,3 @@ pub fn parse_macro(spec: &str) -> Result<Vec<Action>, String> {
     actions.push([1, 0, 0, 0, 0, 0]); // end
     Ok(actions)
 }
-
-pub const REAL_BUTTONS: [usize; 7] = [0, 1, 2, 3, 4, 8, 9];

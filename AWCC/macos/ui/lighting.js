@@ -1,15 +1,19 @@
 let undo=[],redo=[],heldHue,dragOrigin;
-const lightIds=()=>ui.zone===0 ? [0,1] : [ui.zone-1];
+const lightIds=()=>ui.zone===0 ? lights.map((_,i)=>i) : [ui.zone-1];
 const light=()=>lights[lightIds()[0]];
 const rgb=()=>light().colors[ui.color];
-const dirtyLight=()=>!!lights && !!device.lighting && !same(lights,device.lighting.slice(1));
-const colorsFor=mode=>[2,3,5].includes(mode)?3:mode===1?1:0;
+const dirtyLight=()=>!!lights && !!device.lighting && !same(lights,lightValues());
+function colorsFor(mode){
+    if (model.maxMode===6&&[2,3,5].includes(mode)) return 3;
+    return mode===3?2:[1,2,5].includes(mode)?1:0;
+}
 const hasSpeed=mode=>[2,3,4,5,6].includes(mode);
-const mixed=()=>ui.zone===0 && !same(lights[0],lights[1]);
+const mixed=()=>ui.zone===0 && lights.some(z=>!same(z,lights[0]));
 
 function resetLighting() {
     ui.color=0;
     heldHue=null;
+    dragOrigin=null;
     undo=[];
     redo=[];
 }
@@ -54,7 +58,7 @@ function changeEffect(mode) {
         const before=copy(lights);
         const wave=copy(light());
         wave.mode=6;
-        lights=[wave,copy(wave)];
+        lights=lights.map(()=>copy(wave));
         checkpoint(before);
         renderPanel();
         return;
@@ -74,7 +78,8 @@ function rememberColors(change){
 }
 
 function renderZones() {
-    html("#stageBottom",`<div class="zones">${zoneNames.map((name,id)=>
+    if (lights.length===1) return;
+    html("#stageBottom",`<div class="zones zones-${lights.length}">${zoneNames.map((name,id)=>
         `<button data-zone="${id}" class="zone${active(ui.zone===id)}" aria-pressed="${ui.zone===id}">
             <span class="tick">${icon("check")}</span>${id?`<b>${id}</b>`:""}${name}<i id="zone${id}"></i></button>`).join("")}</div>`);
 }
@@ -82,10 +87,10 @@ function renderZones() {
 function colorBank(){
     const saved=ui.bank==="favorites";
     const bank=saved ? prefs.favorites : prefs.recent;
-    return field(`<button data-action="favorites" class="${active(saved)}">我的颜色</button><span class="legend-sep"></span><button data-action="recent" class="${active(!saved)}">最近使用</button>`,
+    return field(`<button data-action="favorites" class="${active(saved)}">${tr("我的颜色")}</button><span class="legend-sep"></span><button data-action="recent" class="${active(!saved)}">${tr("最近使用")}</button>`,
         `<div class="swatches">${Array.from({length:12},(_,i)=>{
             const c=bank[i];
-            const title=c?"#"+c+(saved?" · 按住 ⌥ 点击移除":""):saved?"收藏当前颜色":"暂无记录";
+            const title=c?"#"+c+(saved?tr(" · 按住 ⌥ 点击移除"):""):saved?tr("收藏当前颜色"):tr("暂无记录");
             return `<button class="swatch${c?"":" add"}" aria-label="${title}" title="${title}" data-action="bank" data-index="${i}"
                 ${c?`style="background:#${c}"`:""}${disabled(!c&&!saved)}>${!c&&saved?icon("plus"):""}</button>`;
         }).join("")}</div>`,"bank");
@@ -96,22 +101,22 @@ function palette(){
     return `<div class="palette">
         <div class="wheel-wrap">
             <svg viewBox="0 -2 134 134" class="orbit" aria-hidden="true"><use href="#icon-orbit" width="176" height="130"/></svg>
-            <div id="wheel" tabindex="0" role="slider" aria-label="色轮，左右调节色相，上下调节饱和度" title="拖动调整色相和饱和度 · 方向键精调" aria-valuemin="0" aria-valuemax="360"><canvas width="420" height="420"></canvas><i></i></div>
-            <div id="valueArc" role="slider" tabindex="0" aria-label="颜色明度" title="沿右侧圆弧拖动调整明度" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+            <div id="wheel" tabindex="0" role="slider" aria-label="${tr("色轮，左右调节色相，上下调节饱和度")}" title="${tr("拖动调整色相和饱和度 · 方向键精调")}" aria-valuemin="0" aria-valuemax="360"><canvas width="420" height="420"></canvas><i></i></div>
+            <div id="valueArc" role="slider" tabindex="0" aria-label="${tr("颜色明度")}" title="${tr("沿右侧圆弧拖动调整明度")}" aria-valuemin="0" aria-valuemax="100"><i></i></div>
         </div>
         <div class="channels">${["R","G","B"].map((label,i)=>`<div class="channel">
             <label for="rgb${i}">${label}</label>${numeric("rgb"+i,label,rgb()[i],0,255)}
-            <div class="steps">${[1,-1].map(delta=>`<button data-action="stepRgb" data-index="${i}" data-delta="${delta}" aria-label="${delta>0?"增加":"减少"} ${label}">${icon("triangle")}</button>`).join("")}</div>
+            <div class="steps">${[1,-1].map(delta=>`<button data-action="stepRgb" data-index="${i}" data-delta="${delta}" aria-label="${delta>0?tr("增加"):tr("减少")} ${label}">${icon("triangle")}</button>`).join("")}</div>
         </div>`).join("")}</div>
-        <div class="color-stops">${Array.from({length:count},(_,i)=>`<button data-action="stopColor" data-index="${i}" class="stop${active(ui.color===i)}" aria-pressed="${ui.color===i}" title="${i===2?"第三色是否生效取决于固件":"编辑颜色 "+(i+1)}"><span>颜色 ${i+1}</span><i></i></button>`).join("")}</div>
+        <div class="color-stops">${Array.from({length:count},(_,i)=>`<button data-action="stopColor" data-index="${i}" class="stop${active(ui.color===i)}" aria-pressed="${ui.color===i}" title="${i===2?tr("第三色是否生效取决于固件"):tr("编辑颜色 ")+(i+1)}"><span>${tr("颜色 ")}${i+1}</span><i></i></button>`).join("")}</div>
     </div>
     <div class="hex-row">
-        <label><span>HEX</span><span>#</span><input id="hex" maxlength="7" spellcheck="false" aria-label="六位十六进制颜色"></label>
-        ${tool("copyHex","复制 HEX 色值","copy")}
-        ${action("pickColor","屏幕取色","drop","pick")}
+        <label><span>HEX</span><span>#</span><input id="hex" maxlength="7" spellcheck="false" aria-label="${tr("六位十六进制颜色")}"></label>
+        ${tool("copyHex",tr("复制 HEX 色值"),"copy")}
+        ${action("pickColor",tr("屏幕取色"),"drop","pick")}
     </div>
     <div id="colorBank">${colorBank()}</div>
-    ${field("预设颜色",`<div class="swatches">${defaultColors.map(code=>`<button class="swatch" aria-label="使用 #${code}" title="#${code}" data-action="color" data-color="${code}" style="background:#${code}"></button>`).join("")}</div>`)}`;
+    ${field(tr("预设颜色"),`<div class="swatches">${defaultColors.map(code=>`<button class="swatch" aria-label="${tr("使用 #")}${code}" title="#${code}" data-action="color" data-color="${code}" style="background:#${code}"></button>`).join("")}</div>`)}`;
 }
 
 let wheelPixels;
@@ -136,21 +141,21 @@ function drawWheel(){
 function renderLighting(){
     if (!lights || !device.lighting) {html("#panel",unavailable("lighting"));html("#footer","");return;}
     renderZones();
-    html("#stageAction",`<span id="mixed"${mixed()?"":" hidden"}>两区设置不同，仅同步改动的参数</span>`);
+    html("#stageAction",`<span id="mixed"${mixed()?"":" hidden"}>${tr("各区设置不同，仅同步改动的参数")}</span>`);
     const l=light(), mode=l.mode;
-    const brightness=field("亮度",`<div class="brightness"><input type="range" id="brightness" min="0" max="100" value="${l.brightness}" aria-label="灯区亮度"><output id="brightnessValue"></output></div>`,"intensity");
-    const speed=field("速度",`<div class="brightness"><input type="range" id="speed" min="0" max="2" step="1" value="${l.tempo}" aria-label="灯效速度"><output id="speedValue"></output></div>`);
+    const brightness=field(tr("亮度"),`<div class="brightness"><input type="range" id="brightness" min="0" max="100" value="${l.brightness}" aria-label="${tr("灯区亮度")}"><output id="brightnessValue"></output></div>`,"intensity");
+    const speed=field(tr("速度"),`<div class="brightness"><input type="range" id="speed" min="0" max="2" step="1" value="${l.tempo}" aria-label="${tr("灯效速度")}"><output id="speedValue"></output></div>`);
     html("#panel",`<div class="inner light-panel">
         ${presetLine("light")}
-        ${field("灯光效果",effectMenu(mode),"effects")}
+        ${field(tr("灯光效果"),effectMenu(mode),"effects")}
         ${colorsFor(mode)?palette():""}
-        ${mode===0?note("保存后，该灯区的颜色和亮度将同时归零。"):""}
-        ${mode===6?note("实验性整体灯效。部分固件拒绝写入彩虹波浪，保存后会核对两区。",true):""}
-        ${mode>=7?note("此模式仅支持读取，请选择其他灯效。",true):""}
+        ${mode===0?note(tr("保存后，该灯区的颜色和亮度将同时归零。")):""}
+        ${mode===6?note(tr("实验性整体灯效。部分固件拒绝写入彩虹波浪，保存后会回读核对。"),true):""}
+        ${mode>=7?note(tr("此模式仅支持读取，请选择其他灯效。"),true):""}
         ${mode>0&&mode<7?`<div class="light-controls">${brightness}${hasSpeed(mode)?speed:""}</div>`:""}
     </div>`);
     drawWheel();
-    renderFooter("保存灯光",dirtyLight(),tool("undo","撤销 ⌘Z","undo",!undo.length)+tool("redo","重做 ⇧⌘Z","undo",!redo.length));
+    renderFooter(tr("保存灯光"),dirtyLight(),tool("undo",tr("撤销 ⌘Z"),"undo",!undo.length)+tool("redo",tr("重做 ⇧⌘Z"),"undo",!redo.length));
     syncPalette();
 }
 
@@ -163,10 +168,10 @@ function syncPalette() {
         const valueAngle=(1-v)*Math.PI-Math.PI/2;
         $("#wheel canvas").style.opacity=String(v);
         $("#wheel").setAttribute("aria-valuenow",Math.round(h));
-        $("#wheel").setAttribute("aria-valuetext",`色相 ${Math.round(h)}°，饱和度 ${Math.round(s*100)}%`);
+        $("#wheel").setAttribute("aria-valuetext",`${tr("色相 ")}${Math.round(h)}${tr("°，饱和度 ")}${Math.round(s*100)}%`);
         $("#valueArc").setAttribute("aria-valuenow",Math.round(v*100));
         Object.assign($("#wheel i").style,{left:50+Math.cos(angle)*s*50+"%",top:50-Math.sin(angle)*s*50+"%"});
-        $("#valueArc").title=`明度 ${Math.round(v*100)}% · 拖动圆弧调节`;
+        $("#valueArc").title=`${tr("明度 ")}${Math.round(v*100)}${tr("% · 拖动圆弧调节")}`;
         Object.assign($("#valueArc i").style,{left:Math.cos(valueAngle)*85.3+"%",top:50+Math.sin(valueAngle)*46.27+"%"});
         const syncField=(el,value)=>{
             if (el===document.activeElement) return;
@@ -188,17 +193,16 @@ function syncPalette() {
     if ($("#speed")) {
         text("#speedValue",tempos[l.tempo]??"—");
         $("#speed").style.setProperty("--fill",50*l.tempo+"%");
-        $("#speed").setAttribute("aria-valuetext",tempos[l.tempo]??"未知速度");
+        $("#speed").setAttribute("aria-valuetext",tempos[l.tempo]??tr("未知速度"));
     }
-    [1,2].forEach(id=>{
-        const z=lights[id-1];
+    if (lights.length>1) lights.forEach((z,i)=>{
+        const id=i+1;
         const swatch=$("#zone"+id);
         swatch.style.background=zonePaint(z);
         swatch.parentElement.title=`${zoneNames[id]} · ${effectName(z.mode)} · ${z.brightness}%`;
     });
-    $("#zone0").style.background=zonePaint(lights[0]);
-    $("#zone0").style.setProperty("--other",zonePaint(lights[1]));
-    const allowed=lights.every((z,i)=>same(z,device.lighting[i+1])||z.mode<=6);
+    if (lights.length>1) html("#zone0",lights.map(z=>`<span style="background:${zonePaint(z)}"></span>`).join(""));
+    const allowed=lights.every((z,i)=>same(z,lightValues()[i])||z.mode<=model.maxMode);
     $('#footer [data-action="save"]').disabled=!writable()||!dirtyLight()||!allowed||!!$("#panel :invalid");
     $('#footer [data-action="undo"]').disabled=!undo.length||busy;
     $('#footer [data-action="redo"]').disabled=!redo.length||busy;
@@ -218,26 +222,25 @@ function zonePaint(z) {
 function saveLights(){
     if (!dirtyLight() || $("#panel :invalid")) return;
     const zones=[];
-    for (let i=0;i<2;i++) if (!same(lights[i],device.lighting[i+1])) zones.push({id:i+1,light:copy(lights[i])});
-    if (zones.some(z=>z.light.mode===6)) {
-        if (!same(lights[0],lights[1])) return toast("彩虹波浪只能用于全部区域，请先选中全部区域并统一灯效。",true);
-        modal("尝试整体彩虹波浪",note("将通过整体灯光指令同时更改两区。部分固件会拒绝此模式，无法保证重新写回原厂波浪。"),"尝试保存",
-            ()=>apply({kind:"lighting",zones:[{id:0,light:copy(lights[0])}]},"已核对两个灯区的彩虹波浪"));
+    for (let i=0;i<lights.length;i++) if (!same(lights[i],lightValues()[i])) zones.push({id:i+1,light:copy(lights[i])});
+    if (lights.length>1 && zones.some(z=>z.light.mode===6)) {
+        if (lights.some(z=>!same(z,lights[0]))) return toast(tr("彩虹波浪只能用于全部区域，请先选中全部区域并统一灯效。"),true);
+        modal(tr("尝试整体彩虹波浪"),note(tr("将通过整体灯光指令同时更改全部灯区。部分固件会拒绝此模式，无法保证重新写回原厂波浪。")),tr("尝试保存"),
+            ()=>apply({kind:"lighting",zones:[{id:0,light:copy(lights[0])}]},tr("已核对全部灯区的彩虹波浪")));
         return;
     }
-    apply({kind:"lighting",zones},zones.length===2?"已保存并核对两个灯区":"已保存并核对"+zoneNames[zones[0].id]);
+    apply({kind:"lighting",zones},zones.length>1?tr("已保存并核对 {0} 个灯区",zones.length):tr("已保存并核对{0}",zoneNames[zones[0].id]));
 }
 
 function updateView(){
     const side=ui.view==="preview" && ui.tab!=="keys";
     $("#deviceArt").classList.toggle("side-view",side);
     $("#product").classList.toggle("side-product",side);
-
 }
 
-const lightPaths=[$$(".logoLight"),$$(".barLight")];
 function updatePreview(){
     cancelAnimationFrame(previewTimer);
+    const lightPaths=model?model.zones.map((_,i)=>$$(`#deviceArt .leds [data-zone="${i+1}"]`)):[];
     const live=online()&&lights&&(ui.page==="home"||ui.page==="fx"&&ui.tab==="light");
     const animated=live&&prefs.motion&&!matchMedia("(prefers-reduced-motion: reduce)").matches&&
         lights.some(l=>hasSpeed(l.mode)&&l.brightness);
@@ -315,7 +318,7 @@ function initPalette(){
 Object.assign(handlers,{
     undo:()=>historyStep(-1),redo:()=>historyStep(1),
     stopColor:el=>{ui.color=+el.dataset.index;heldHue=null;renderPanel();},
-    pickColor:()=>native("pick"),copyHex:()=>{native("copy",{value:"#"+hex(rgb())});toast("已复制 #"+hex(rgb()));},
+    pickColor:()=>native("pick"),copyHex:()=>{native("copy",{value:"#"+hex(rgb())});toast(tr("已复制 #")+hex(rgb()));},
     color:el=>chooseRgb(fromHex(el.dataset.color)),
     stepRgb:el=>{
         const c=rgb().slice();
@@ -337,14 +340,14 @@ inputs.speed=el=>editLight(l=>l.tempo=+el.value);
 inputs.brightness=el=>editLight(l=>l.brightness=+el.value);
 inputs.hex=el=>{
     const value=fromHex(el.value);
-    el.setCustomValidity(value?"":"请输入 6 位十六进制颜色");
+    el.setCustomValidity(value?"":tr("请输入 6 位十六进制颜色"));
     if (value) chooseRgb(value);
     else syncPalette();
 };
 changes.hex=el=>{if (el.validity.valid) el.value=hex(rgb());};
 for (let i=0;i<3;i++) inputs["rgb"+i]=el=>{
     el.setCustomValidity("");
-    if (!el.value || !el.validity.valid) {el.setCustomValidity("请输入 0 至 255 的整数");syncPalette();return;}
+    if (!el.value || !el.validity.valid) {el.setCustomValidity(tr("请输入 0 至 255 的整数"));syncPalette();return;}
     const value=rgb().slice();
     value[i]=+el.value;
     chooseRgb(value);
@@ -353,8 +356,9 @@ for (let i=0;i<3;i++) inputs["rgb"+i]=el=>{
 const effectSymbol=id=>icon("effect-"+(["none","static","breathing","morph","spectrum","pulse","loop","static"][id]??"none"));
 function effectMenu(mode){
     const rows=effects.map((name,id)=>{
-        const off=id===7 || id===6&&ui.zone!==0;
-        const reason=id===7?"原厂只读":off?"仅全部区域":"";
+        if (id>model.maxMode && id!==mode) return "";
+        const off=id>model.maxMode || id===6&&lights.length>1&&ui.zone!==0;
+        const reason=id>model.maxMode?tr("原厂只读"):off?tr("仅全部区域"):"";
         return `<button role="option" aria-selected="${mode===id}" data-action="chooseEffect" data-index="${id}"${disabled(off)}>
             ${effectSymbol(id)}${name}<span class="spacer"></span>${off?reason:mode===id?icon("check"):""}</button>`;
     });
@@ -362,7 +366,7 @@ function effectMenu(mode){
         <button id="effect" aria-haspopup="listbox" aria-expanded="false" aria-controls="effects" data-action="effects">
             <span>${effectSymbol(mode)}</span>${effectName(mode)}<i>${icon("down")}</i>
         </button>
-        <div id="effects" role="listbox" aria-label="灯光效果" hidden>${rows.join("")}</div>
+        <div id="effects" role="listbox" aria-label="${tr("灯光效果")}" hidden>${rows.join("")}</div>
     </div>`;
 }
 

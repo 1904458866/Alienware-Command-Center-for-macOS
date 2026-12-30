@@ -4,13 +4,13 @@ import IOKit.hid
 struct MouseInterface {
     let device: IOHIDDevice
 
-    static func find(pid: Int, location: Int) -> MouseInterface? {
+    static func find(vid: Int, pid: Int, location: Int?) -> MouseInterface? {
         let manager = IOHIDManagerCreate(nil, 0)
-        let match = [
-            kIOHIDVendorIDKey: 0x0461, kIOHIDProductIDKey: pid,
-            kIOHIDPrimaryUsagePageKey: 1, kIOHIDPrimaryUsageKey: 2,
-            kIOHIDLocationIDKey: location
+        var match = [
+            kIOHIDVendorIDKey: vid, kIOHIDProductIDKey: pid,
+            kIOHIDPrimaryUsagePageKey: 1, kIOHIDPrimaryUsageKey: 2
         ]
+        match[kIOHIDLocationIDKey] = location
         IOHIDManagerSetDeviceMatching(manager, match as CFDictionary)
         guard let devices = IOHIDManagerCopyDevices(manager) as? Set<IOHIDDevice>,
               devices.count == 1, let device = devices.first else { return nil }
@@ -92,8 +92,7 @@ struct MouseMetrics {
         self.doubleClickMs = doubleClickMs
     }
 
-    mutating func add(_ data: UnsafePointer<UInt8>, at ms: Double) {
-        let buttons = Int(data[0] & 0x1f)
+    mutating func add(buttons: Int, scroll: Int, dx: Int, dy: Int, at ms: Double) {
         if buttons != held {
             pressed |= buttons & ~held
             for i in clicks.indices where (buttons ^ held) & (1 << i) != 0 {
@@ -112,7 +111,6 @@ struct MouseMetrics {
             held = buttons
         }
 
-        let scroll = Int(Int8(bitPattern: data[5]))
         if scroll != 0 {
             if wheel * scroll < 0 { turns += 1 }
             wheel = scroll
@@ -120,8 +118,6 @@ struct MouseMetrics {
             scrollDown += max(-scroll, 0)
         }
 
-        let dx = Int(Int16(bitPattern: UInt16(data[1]) | UInt16(data[2]) << 8))
-        let dy = Int(Int16(bitPattern: UInt16(data[3]) | UInt16(data[4]) << 8))
         guard dx != 0 || dy != 0 else { return }
         intervals.add(ms)
         x += dx
@@ -157,7 +153,8 @@ struct MouseMetrics {
 
 final class MouseTest {
     private let device: IOHIDDevice
-    private let report = UnsafeMutablePointer<UInt8>.allocate(capacity: 11)
+    private var timestamp: UInt64?
+    private var buttons = 0, dx = 0, dy = 0, scroll = 0
     private var metrics: MouseMetrics
     private var timer: Timer?
     private var startTime = 0.0
@@ -175,23 +172,52 @@ final class MouseTest {
         toMs = Double(scale.numer) / Double(scale.denom) / 1_000_000
     }
 
-    deinit { report.deallocate() }
+    private func input(_ value: IOHIDValue) {
+        let element = IOHIDValueGetElement(value)
+        let page = IOHIDElementGetUsagePage(element)
+        let usage = IOHIDElementGetUsage(element)
+        let time = IOHIDValueGetTimeStamp(value)
+        if timestamp != time {
+            flushReport()
+            timestamp = time
+        }
+        let number = IOHIDValueGetIntegerValue(value)
+        switch (page, usage) {
+        case (9, 1...5):
+            let bit = 1 << (usage - 1)
+            if number == 0 { buttons &= ~bit } else { buttons |= bit }
+        case (1, 0x30): dx = number
+        case (1, 0x31): dy = number
+        case (1, 0x38): scroll = number
+        default: break
+        }
+    }
+
+    private func flushReport() {
+        guard let time = timestamp else { return }
+        metrics.add(buttons: buttons, scroll: scroll, dx: dx, dy: dy, at: Double(time) * toMs)
+        timestamp = nil
+        dx = 0
+        dy = 0
+        scroll = 0
+    }
 
     func start() -> String? {
         let result = IOHIDDeviceOpen(device, 0)
         guard result == kIOReturnSuccess else {
-            return "无法读取鼠标输入，请检查「系统设置 → 隐私与安全性 → 输入监控」及鼠标连接（\(String(format: "%08X", result))）。"
+            let code = String(format: "%08X", result)
+            return tr("无法读取鼠标输入，请检查「系统设置 → 隐私与安全性 → 输入监控」及鼠标连接（\(code)）。",
+                      "Unable to read mouse input. Check the connection and System Settings → Privacy & Security → Input Monitoring (\(code)).")
         }
         IOHIDDeviceSetDispatchQueue(device, .main)
         IOHIDDeviceSetCancelHandler(device) { [self] in
             IOHIDDeviceClose(device, 0)
         }
-        IOHIDDeviceRegisterInputReportWithTimeStampCallback(device, report, 11, {
-            context, result, _, _, reportID, data, length, time in
-            guard let context, result == kIOReturnSuccess, reportID == 0, length == 11 else { return }
+        IOHIDDeviceRegisterInputValueCallback(device, {
+            context, result, _, value in
+            guard let context, result == kIOReturnSuccess else { return }
             let test = Unmanaged<MouseTest>.fromOpaque(context).takeUnretainedValue()
-            guard test.timer != nil else { return }
-            test.metrics.add(data, at: Double(time) * test.toMs)
+            if test.timer != nil { test.input(value) }
         }, Unmanaged.passUnretained(self).toOpaque())
         startTime = ProcessInfo.processInfo.systemUptime
         let tick = Timer(timeInterval: 0.08, repeats: true) { [weak self] _ in
@@ -208,6 +234,7 @@ final class MouseTest {
     private var elapsed: Double { ProcessInfo.processInfo.systemUptime - startTime }
 
     private func publish(final: Bool) {
+        flushReport()
         var sample = metrics.sample(final: final)
         sample["type"] = "sample"
         sample["elapsed"] = min(duration, elapsed)

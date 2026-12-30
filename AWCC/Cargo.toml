@@ -1,9 +1,9 @@
 [package]
 name = "awcc"
-version = "2.2.1"
+version = "2.3.0"
 authors = ["白云"]
 edition = "2021"
-description = "Alienware Command Center for macOS – AW610M"
+description = "Alienware Command Center for macOS"
 license = "MIT"
 
 [dependencies]

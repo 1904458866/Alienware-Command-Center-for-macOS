@@ -10,7 +10,7 @@ binary="${CARGO_TARGET_DIR:-target}/release/awcc"
 arch=$(lipo -archs "$binary")
 name="Alienware Command Center"
 app="$output/$name.app"
-archive="$output/AWCC-$version-zh-CN-$arch.zip"
+archive="$output/AWCC-$version-$arch.zip"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 install -m 755 "$binary" "$app/Contents/MacOS/AWCC"
 install -m 644 ../LICENSE macos/assets/inter-OFL.txt macos/ASSETS.md macos/AWCC.icns "$app/Contents/Resources/"
@@ -19,7 +19,8 @@ cat > "$app/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-    <key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
+    <key>CFBundleDevelopmentRegion</key><string>en</string>
+    <key>CFBundleLocalizations</key><array><string>en</string><string>zh-Hans</string></array>
     <key>CFBundleDisplayName</key><string>$name</string>
     <key>CFBundleExecutable</key><string>AWCC</string>
     <key>CFBundleIdentifier</key><string>local.aw610m.controlcenter</string>

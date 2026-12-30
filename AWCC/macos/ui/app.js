@@ -1,3 +1,16 @@
+let sections, tabs, presetKinds, settings;
+function appLabels(){
+    sections = {
+        home:["home",tr("主页"),"ALIENWARE"], performance:["performance",tr("鼠标测试"),"PERFORMANCE"],
+        fx:["fx",tr("外设与灯光"),"ALIENFX™"], library:["library",tr("预设库"),"PRESETS"],
+        battery:["battery",tr("电池记录"),"BATTERY"], options:["gear",tr("偏好设置"),"SETTINGS"], about:["help",tr("使用帮助"),"SUPPORT"]
+    };
+    tabs = {light:["light",tr("灯光")],keys:["key",tr("按键绑定")],settings:["tune",tr("设置")]};
+    presetKinds={light:tr("灯光"),dpi:"DPI",sensor:tr("控制"),macro:tr("宏")};
+    settings={sensor:tr("控制"),dpi:"DPI",calibration:tr("校准"),battery:tr("电池"),info:tr("设备")};
+}
+appLabels();
+
 const $ = selector => document.querySelector(selector);
 const $$ = selector => [...document.querySelectorAll(selector)];
 const send = message => window.webkit.messageHandlers.aw.postMessage(message);
@@ -18,14 +31,6 @@ const numeric = (id,label,v,min,max,step=1) => `<input type="number" required id
 const check = (id,label,value) => `<label class="check"><input type="checkbox" id="${id}"${checked(value)}>${label}</label>`;
 const details = rows => `<dl>${rows.map(([k,v])=>`<div><dt>${esc(k)}</dt><dd>${esc(v??"—")}</dd></div>`).join("")}</dl>`;
 const note = (value,err=false) => `<p class="note${err?" warning":""}">${esc(value)}</p>`;
-const sections = {
-    home:["home","主页","HOME"], performance:["performance","鼠标测试","PERFORMANCE"],
-    fx:["fx","外设与灯光","ALIENFX™"], library:["library","预设库","PRESETS"],
-    battery:["battery","电池记录","BATTERY"], options:["gear","偏好设置","SETTINGS"], about:["help","使用帮助","HELP"]
-};
-const tabs = {light:["light","灯光"],keys:["key","按键绑定"],settings:["tune","设置"]};
-const presetKinds={light:"灯光",dpi:"DPI",sensor:"控制",macro:"宏"};
-const settings={sensor:"控制",dpi:"DPI",calibration:"校准",battery:"电池",info:"设备"};
 const pages=[];
 const prefs={favorites:Array(12).fill(null),recent:[],presets:[],history:[],track:true,motion:true,hud:true,theme:"dark"};
 const ui={page:"fx",tab:"light",setting:"dpi",view:"top",zone:1,color:0,button:4,slot:1,repeat:0,bank:"favorites",hours:24,test:"buttons",seconds:10};
@@ -33,10 +38,67 @@ const handlers={};
 const inputs={};
 const changes={};
 let device={status:"reading",errors:{},slots:[]};
-let systemState,hid={},reports={},lights,dpi,sensor,binding,macro;
+let systemState,choices=[],hid={},reports={},lights,dpi,sensor,power,binding,macro;
 let pending=null,busy=false,toastTimer,dialogAction,priorFocus,previewTimer;
 const online = ()=>device.status==="online";
-const wireless = ()=>device.endpoint?.pid===0x4ec0;
+const wireless = ()=>!!model && device.endpoint.pid===model.receiver;
+const bluetooth = ()=>device.status==="bluetooth";
+const art=new Map();
+const lightValues=()=>device.lighting?.slice(model.zones.length===1?0:1);
+const dpiValues=()=>({active:device.info.active,dpi:device.info.dpi.slice(),...(device.info.rates?{rates:device.info.rates.slice()}:{})});
+const sensorValues=()=>({rate:isPro(model)?null:device.info.rate,lod:hasCalibration()?device.info.lod:null});
+const powerValues=()=>({endurance:device.info.endurance,motion:device.info.motion});
+
+function labelProduct(){
+    text("#modelName",modelName());
+    if (!model) $("#deviceArt").setAttribute("aria-label",tr("未连接鼠标"));
+    for (const title of $$("#deviceArt [data-zone] title")) title.textContent=zoneNames[+title.parentElement.dataset.zone];
+}
+
+function updateSummary(){
+    html("#devicePicker",choices.length>1?select("deviceId",tr("切换鼠标"),choices,device.endpoint?.pid):"");
+    const summary=[modelName(),statusLabel()];
+    if (device.battery) summary.push(device.battery.level+"%"+(device.battery.charging?tr(" 充电中"):""));
+    if (device.info) summary.push(activeDpi(device.info)+" DPI");
+    native("summary",{title:summary.join("  ·  ")});
+}
+
+function updateLanguage(system){
+    const changed=!systemState || systemState.language!==system.language || english!==system.english;
+    systemState=system;
+    if (!changed) return false;
+    english=system.english;
+    document.documentElement.lang=english?"en":"zh-CN";
+    modelLabels();
+    appLabels();
+    testingLabels();
+    selectModel(device.endpoint?.model);
+    labelProduct();
+    updateSummary();
+    $("#rail").setAttribute("aria-label",tr("功能导航"));
+    $(".brand").setAttribute("aria-label",tr("主页"));
+    $(".device-icon").title=tr("设备信息");
+    $(".device-icon").setAttribute("aria-label",tr("查看设备信息"));
+    $("#stage").setAttribute("aria-label",tr("鼠标预览"));
+    $("#tabs").setAttribute("aria-label",tr("外设设置"));
+    $("#toast").hidden=true;
+    return true;
+}
+
+function updateProduct() {
+    const product=$("#product");
+    const svg=art.get(modelName())?.querySelector("svg");
+    if (svg) product.replaceChildren(svg.cloneNode(true));
+    else html("#product",`<svg id="deviceArt" class="placeholder" aria-label="${tr("未连接鼠标")}"><use href="#icon-mouse"/></svg>`);
+    $("#deviceArt").classList.toggle("dark-shell",device.info?.sku!==1);
+    labelProduct();
+    ui.button=4;
+    ui.zone=1;
+    ui.slot=1;
+    measure=newTest(ui.seconds);
+    pages.length=0;
+}
+
 const current = ()=>ui.tab==="settings" ? ui.setting : ui.tab;
 const writable = ()=>online()&&!busy;
 const store = ()=>native("store",{value:JSON.stringify(prefs)});
@@ -54,7 +116,7 @@ function modal(title,content,confirm="",callback) {
     priorFocus=document.activeElement;
     const body=$("#modal section");
     body.innerHTML=`<h2 id="dialogTitle">${esc(title)}</h2><div class="dialog-body scroll">${content}</div><div class="actions">
-        ${action("dismiss",confirm?"取消":"关闭","close")}${confirm?action("confirm",confirm,"check","primary"):""}</div>`;
+        ${action("dismiss",confirm?tr("取消"):tr("关闭对话框"),"close")}${confirm?action("confirm",confirm,"check","primary"):""}</div>`;
     $("#modal").hidden=false;
     syncToolbar();
     dialogAction=callback;
@@ -90,9 +152,10 @@ function previous(){
 
 function syncToolbar(){
     const [,label,title]=sections[ui.page];
-    native("toolbar",{title,label:ui.page==="fx"?"系统":label,theme:prefs.theme,
+    if ($("#deviceId")) $("#deviceId").disabled=busy;
+    native("toolbar",{title,label:ui.page==="fx"?tabs[ui.tab][1]:label,theme:prefs.theme,
         locked:busy||!$("#modal").hidden,back:pages.length>0||ui.page!=="home",
-        view:ui.view,showViews:ui.page==="fx"&&ui.tab!=="keys"});
+        view:ui.view,showViews:!!model&&ui.page==="fx"&&ui.tab!=="keys"});
 }
 
 function toolbarAction(action){
@@ -102,7 +165,7 @@ function toolbarAction(action){
         case "refresh":refresh();break;
         case "info":handlers.info();break;
         case "test":go("performance");break;
-        case "light":go("fx","light");break;
+        case "fx":go("fx");break;
         case "options":go("options");break;
         case "about":go("about");break;
         case "top":case "preview":ui.view=action;updateView();break;
@@ -110,6 +173,9 @@ function toolbarAction(action){
 }
 
 function render(){
+    if (ui.page==="battery" && model && !hasBattery()) ui.page="fx";
+    if (model && ui.tab==="light" && !hasLighting()) ui.tab="settings";
+    if ((ui.setting==="calibration"&&!hasCalibration()) || (ui.setting==="battery"&&!hasBattery())) ui.setting="dpi";
     const page=ui.page;
     if (page==="fx") restoreProduct();
     document.body.dataset.page=page;
@@ -119,7 +185,7 @@ function render(){
     syncToolbar();
     $("#editor").hidden=page!=="fx";
     $("#page").hidden=page==="fx";
-    html("#navigation",Object.entries(sections).map(([id,[symbol,name]])=>
+    html("#navigation",Object.entries(sections).filter(([id])=>id!=="battery"||!model||hasBattery()).map(([id,[symbol,name]])=>
         `${id==="options"?'<div class="spacer"></div>':""}<button data-page="${id}" class="${active(page===id)}" aria-current="${page===id?"page":"false"}" title="${name}" aria-label="${name}">${icon(symbol)}</button>`).join(""));
     if (page!=="fx") {
         renderPage();
@@ -127,9 +193,9 @@ function render(){
         updatePreview();
         return;
     }
-    html("#tabs",Object.entries(tabs).map(([id,[symbol,name]])=>
+    html("#tabs",Object.entries(tabs).filter(([id])=>id!=="light"||!model||hasLighting()).map(([id,[symbol,name]])=>
         `<button data-tab="${id}" role="tab" aria-selected="${id===ui.tab}" class="${active(id===ui.tab)}">${icon(symbol)}${name}</button>`).join(""));
-    html("#quick",`<button id="quickDpi" data-action="openDpi" title="打开 DPI 设置"></button>`);
+    html("#quick",`<button id="quickDpi" data-action="openDpi" title="${tr("打开 DPI 设置")}"></button>`);
     updateStatus();
     renderPanel();
     $("#panel").scrollTop=0;
@@ -137,31 +203,35 @@ function render(){
 
 function statusLabel(){
     switch(device.status){
-        case "online":return wireless()?"2.4 GHz 无线":"USB 有线";
-        case "reading":return "正在读取鼠标…";
-        case "sleep":return "接收器已连接 · 鼠标休眠或离线";
-        case "disconnected":return "未检测到设备";
-        case "error":return "设备通信失败";
+        case "bluetooth":return tr("蓝牙 · 仅输入测试");
+        case "online":return wireless()?tr("2.4 GHz 无线"):tr("USB 有线");
+        case "reading":return tr("正在读取鼠标…");
+        case "sleep":return tr("接收器已连接 · 鼠标休眠或离线");
+        case "disconnected":return tr("未检测到设备");
+        case "error":return tr("设备通信失败");
     }
 }
 
 function batterySummary(){
     if (!online()) return esc(statusLabel());
-    if (!wireless()) return icon("usb")+"USB";
+    if (!hasBattery()) return icon("usb")+"USB";
     const b=device.battery;
-    if (!b) return "2.4 GHz · 电量暂不可用";
+    const connection=wireless()?"2.4 GHz":"USB";
+    if (!b) return connection+tr(" · 电量暂不可用");
     const tier=[3,10,40,60,80,90,99,100].findIndex(limit=>b.level<=limit);
     const symbol=b.charging?"cell8":tier===7?"battery":"cell"+tier;
-    return `<span>2.4 GHz</span><i></i><span>${b.level}%</span>${icon(symbol)}`;
+    return `<span>${connection}</span><i></i><span>${b.level}%</span>${icon(symbol)}`;
 }
 
 function updateStatus() {
     text("#linkText",statusLabel());
     html("#batteryLink",batterySummary());
+    $("#batteryLink").dataset.page=hasBattery()?"battery":"fx";
+    $("#batteryLink").disabled=!hasBattery();
     $("#batteryLink").classList.toggle("low",!!device.battery?.critical);
-    $("#batteryLink").title=device.battery?(device.battery.charging?"充电中":"未充电")+" · 查看电量记录":"查看连接和电池状态";
-    text("#quickDpi",device.info?`第 ${device.info.active+1} 档　${activeDpi(device.info)} DPI`:"");
-    $("#deviceArt").classList.toggle("dark-shell",device.info?.sku===0);
+    $("#batteryLink").title=device.battery?(device.battery.charging?tr("充电中"):tr("未充电"))+tr(" · 查看电量记录"):tr("查看连接和电池状态");
+    text("#quickDpi",device.info?dpiLabel(device.info):"");
+    $("#deviceArt").classList.toggle("dark-shell",device.info?.sku!==1);
 }
 
 function renderPanel(){
@@ -172,13 +242,14 @@ function renderPanel(){
     const expanded=$$("#panel .raw").map(el=>el.open);
     if (!online()) {
         const description={
-            reading:"正在读取控制接口和板载配置。",
-            disconnected:"请用 USB 线直连鼠标，或插入 2.4 GHz 接收器并打开鼠标电源。",
-            sleep:"请移动鼠标或检查电源。无线连接恢复后会自动读取设置。",
-            error:device.errors.connection
+            reading:tr("正在读取控制接口和板载配置。"),
+            bluetooth:tr("蓝牙模式可以测试按键、滚轮、轨迹和回报率。请使用 USB 线或 2.4 GHz 接收器调整板载设置。"),
+            disconnected:tr("请用 USB 线直连鼠标，或插入 2.4 GHz 接收器并打开鼠标电源。"),
+            sleep:tr("请移动鼠标或检查电源。无线连接恢复后会自动读取设置。"),
+            error:errorText(device.errors.connection)
         }[device.status];
         html("#panel",`<div class="empty">${icon("mouse")}<h2>${statusLabel()}</h2>${note(description)}
-            ${action("refresh","重新读取","refresh","outlined",busy)}</div>`);
+            ${bluetooth()?action("testRate",tr("打开鼠标测试"),"performance","outlined"):action("refresh",tr("重新读取"),"refresh","outlined",busy)}</div>`);
         html("#footer","");
     } else if (ui.tab==="light") renderLighting();
     else if (ui.tab==="keys") renderKeys();
@@ -189,18 +260,19 @@ function renderPanel(){
 }
 
 function unavailable(key) {
-    return `<div class="empty">${note(device.errors[key]||"当前连接没有提供这项数据",true)}${action("refresh","重新读取","refresh","outlined",busy)}</div>`;
+    return `<div class="empty">${note(errorText(device.errors[key])||tr("当前连接没有提供这项数据"),true)}${action("refresh",tr("重新读取"),"refresh","outlined",busy)}</div>`;
 }
 
 function renderFooter(label,allow,extra="") {
-    html("#footer",`${extra}<span class="spacer"></span>${action("cancel","取消","close","",busy)}
-        ${action("save",pending?"正在核对…":label,"check","primary",!writable()||!allow)}`);
+    html("#footer",`${extra}<span class="spacer"></span>${action("cancel",tr("取消"),"close","",busy)}
+        ${action("save",pending?tr("正在核对…"):label,"check","primary",!writable()||!allow)}`);
 }
 
 function setDrafts(){
-    lights=device.lighting ? copy(device.lighting.slice(1)) : null;
-    dpi=device.info ? {active:device.info.active,dpi:device.info.dpi.slice()} : null;
-    sensor=device.info ? {rate:device.info.rate,lod:device.info.lod} : null;
+    lights=device.lighting ? copy(lightValues()) : null;
+    dpi=device.info ? dpiValues() : null;
+    sensor=device.info ? sensorValues() : null;
+    power=device.info ? powerValues() : null;
     resetLighting();
     resetButton();
     resetMacro();
@@ -209,17 +281,17 @@ function setDrafts(){
 
 function hasSettingsDraft(){
     if (!online()) return false;
-    return dirtyLight() || dirtyDpi() || dirtySensor() || dirtyKey();
+    return dirtyLight() || dirtyDpi() || dirtySensor() || dirtyPower() || dirtyKey();
 }
 
-function refresh(){
+function refresh(pid){
     if (busy) return;
     const perform=()=>{
         busy=true;
         syncToolbar();
-        send({op:"refresh"});
+        send(typeof pid==="number"?{op:"select",pid}:{op:"refresh"});
     };
-    if (hasSettingsDraft()) modal("重新读取设备",note("将丢弃当前未保存的编辑，从鼠标读取最新设置。"),"重新读取",perform);
+    if (hasSettingsDraft()) modal(tr("重新读取设备"),note(tr("将丢弃当前未保存的编辑，从鼠标读取最新设置。")),tr("重新读取"),perform);
     else perform();
 }
 
@@ -231,7 +303,7 @@ function apply(change,success) {
     document.body.classList.add("saving");
     $$("#footer button").forEach(button=>button.disabled=true);
     const submit=$('#footer [data-action="save"]');
-    if (submit) submit.textContent="正在核对…";
+    if (submit) submit.textContent=tr("正在核对…");
     send({op:"apply",session:device.session,change});
 }
 
@@ -247,20 +319,24 @@ function handleState(message){
     device=message.data;
     hid=message.hid||{};
     reports=message.reports||{};
-    const summary=["AW610M",statusLabel()];
-    if (device.battery) summary.push(device.battery.level+"%"+(device.battery.charging?" 充电中":""));
-    if (device.info) summary.push(activeDpi(device.info)+" DPI");
-    native("summary",{title:summary.join("  ·  ")});
+    if (message.models) models=message.models;
+    selectModel(device.endpoint?.model);
+    choices=message.choices;
+    updateSummary();
     if (device.battery && prefs.track && addSample(prefs.history,device.battery,Date.now())) store();
     if (switched || message.cause==="refresh") {
         if (!$("#modal").hidden) closeDialog();
-        if (before.status!=="reading" && message.cause!=="refresh") announce("AW610M · "+statusLabel());
+        if (before.status!=="reading" && message.cause!=="refresh") announce(modelName()+" · "+statusLabel());
         busy=false;
         pending=null;
         document.body.classList.remove("saving");
+        if (before.endpoint?.pid!==device.endpoint?.pid) {
+            updateProduct();
+            if (ui.page==="fx") ui.tab=hasLighting()?"light":"settings";
+        }
         setDrafts();
         render();
-        if (message.cause==="refresh" && before.status!=="reading" && online()) toast("已重新读取鼠标");
+        if (message.cause==="refresh" && before.status!=="reading" && online()) toast(tr("已重新读取鼠标"));
         return;
     }
     if (message.cause==="apply") {
@@ -271,31 +347,32 @@ function handleState(message){
         if (result && !message.error) {
             switch (result.change.kind) {
                 case "lighting":
-                    lights=copy(device.lighting.slice(1));
+                    lights=copy(lightValues());
                     rememberColors(result.change);
                     resetLighting();
                     break;
-                case "dpi":dpi={active:device.info.active,dpi:device.info.dpi.slice()};break;
-                case "sensor":sensor={rate:device.info.rate,lod:device.info.lod};break;
+                case "dpi":dpi=dpiValues();break;
+                case "sensor":sensor=sensorValues();break;
+                case "power":power=powerValues();break;
                 case "button":resetButton();break;
                 case "macro":resetButton();resetMacro();break;
             }
             toast(result.success);
         }
-        if (message.error) toast(message.error+"。请在设备页核对当前设置，部分更改可能已生效。",true);
+        if (message.error) toast(errorText(message.error)+tr("。请在设备页核对当前设置，部分更改可能已生效。"),true);
         render();
         return;
     }
     if (device.info && before.info && before.info.active!==device.info.active) {
-        if (noDpiEdit) dpi={active:device.info.active,dpi:device.info.dpi.slice()};
+        if (noDpiEdit) dpi=dpiValues();
         if (ui.page==="performance" && message.cause==="dpi") testDpi(before.info.active,device.info.active);
-        else announce(`DPI 第 ${device.info.active+1} 档　${activeDpi(device.info)} DPI`);
+        else announce(dpiLabel(device.info));
     }
     if (device.battery && before.battery) {
-        if (device.battery.charging!==before.battery.charging) announce(`${device.battery.charging?"开始充电":"停止充电"} · ${device.battery.level}%`);
-        else if (device.battery.critical && !before.battery.critical) announce(`电量不足 · ${device.battery.level}%`);
+        if (device.battery.charging!==before.battery.charging) announce(`${device.battery.charging?tr("开始充电"):tr("停止充电")} · ${device.battery.level}%`);
+        else if (device.battery.critical && !before.battery.critical) announce(`${tr("电量不足 · ")}${device.battery.level}%`);
     }
-    if (message.cause==="calibration") announce("传感器校准 · "+(calibrations[device.calibration]??"状态未知"));
+    if (message.cause==="calibration") announce(tr("传感器校准 · ")+(calibrations[device.calibration]??tr("状态未知")));
     if (ui.page==="fx") {
         updateStatus();
         if (ui.tab==="settings" && (["battery","info","calibration"].includes(ui.setting) || ui.setting==="dpi"&&noDpiEdit&&message.cause==="dpi")) renderPanel();
@@ -306,13 +383,16 @@ function receive(message){
     switch(message.type) {
         case "toolbar":toolbarAction(message.action);break;
         case "system":
-            systemState=message.system;
-            if (ui.page==="options") html("#systemOptions",systemOptions());
-            if (message.error) toast("macOS 设置失败，"+message.error,true);
+            if (updateLanguage(message.system)) render();
+            else if (ui.page==="options") html("#systemOptions",systemOptions());
+            if (message.error) toast(tr("macOS 设置失败，")+message.error,true);
             break;
         case "ready":
-            systemState=message.system;
-            if (message.prefs) Object.assign(prefs,JSON.parse(message.prefs));
+            updateLanguage(message.system);
+            if (message.prefs) {
+                Object.assign(prefs,JSON.parse(message.prefs));
+                for (const item of [...prefs.presets,...prefs.history]) item.model ??= "AW610M";
+            }
             render();
             refresh();
             break;
@@ -321,12 +401,12 @@ function receive(message){
         case "color":if (current()==="light" && lights) chooseRgb(message.rgb);break;
         case "started":beginMeasurement(message);break;
         case "sample":recordSample(message);break;
-        case "exported":toast("已导出预设");break;
+        case "exported":toast(tr("已导出预设"));break;
         case "import":importPresets(message.value);break;
         case "quit":
             if (pending || hasSettingsDraft()) native("show");
-            if (pending) toast("正在核对设备，请稍后退出");
-            else if (hasSettingsDraft()) modal("退出 Alienware Command Center",note("未保存的编辑会丢失。"),"放弃编辑并退出",()=>native("quit"));
+            if (pending) toast(tr("正在核对设备，请稍后退出"));
+            else if (hasSettingsDraft()) modal(tr("退出 Alienware Command Center"),note(tr("未保存的编辑会丢失。")),tr("放弃编辑并退出"),()=>native("quit"));
             else native("quit");
             break;
         case "refresh":refresh();break;
@@ -335,17 +415,18 @@ function receive(message){
             pending=null;
             document.body.classList.remove("saving");
             render();
-            toast(message.error,true);
+            toast(errorText(message.error),true);
             break;
     }
 }
 
 function cancelDraft(){
     switch(current()){
-        case "light":lights=copy(device.lighting.slice(1));resetLighting();break;
+        case "light":lights=copy(lightValues());resetLighting();break;
         case "keys":resetButton();resetMacro();break;
-        case "dpi":dpi={active:device.info.active,dpi:device.info.dpi.slice()};break;
-        case "sensor":sensor={rate:device.info.rate,lod:device.info.lod};break;
+        case "dpi":dpi=dpiValues();break;
+        case "sensor":sensor=sensorValues();break;
+        case "battery":power=powerValues();break;
     }
     ui.preset=null;
     renderPanel();
@@ -411,7 +492,16 @@ function handleKey(event) {
     if (event.key==="Escape"&&!typing&&pages.length) previous();
 }
 
+changes.deviceId=el=>{
+    const pid=+el.value;
+    el.value=device.endpoint.pid;
+    refresh(pid);
+};
+
 function start(){
+    for (const template of $$("template.mouse")) {
+        art.set(template.content.querySelector("svg").getAttribute("aria-label"),template.content);
+    }
     const system=matchMedia("(prefers-color-scheme: light)");
     const syncAppearance=()=>document.body.classList.toggle("os-light",system.matches);
     syncAppearance();

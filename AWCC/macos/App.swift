@@ -73,7 +73,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMess
         let login = launchEvent?.eventID == kAEOpenApplication &&
             launchEvent?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
         system = SystemControls(icon: logo) { [weak self] action in self?.openControl(action) }
-        system.updateSummary("AW610M · 正在读取鼠标…")
+        system.updateSummary(tr("正在读取鼠标…", "Reading mouse settings…"))
         let screen = NSScreen.main!.visibleFrame
         let size = NSSize(width: min(1376, screen.width * 0.94), height: min(808, screen.height * 0.94))
         window = ControlWindow(contentRect: NSRect(origin: .zero, size: size),
@@ -86,9 +86,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMess
         window.isMovable = true
         window.titlebarSeparatorStyle = .none
         window.backgroundColor = .windowBackgroundColor
-        controls = ControlToolbar(window: window) { [weak self] action in
-            self?.deliver(["type":"toolbar", "action":action])
-        }
+        configureToolbar()
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
         config.userContentController.add(self, name: "aw")
@@ -149,6 +147,12 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMess
         decisionHandler(action.request.url?.absoluteString == "about:blank" ? .allow : .cancel)
     }
 
+    private func configureToolbar() {
+        controls = ControlToolbar(window: window) { [weak self] action in
+            self?.deliver(["type":"toolbar", "action":action])
+        }
+    }
+
     private func configureMenu() {
         let bar = NSMenu()
         func menu(_ title: String) -> NSMenu {
@@ -159,21 +163,21 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMess
             return child
         }
         let app = menu(App.name)
-        app.addItem(withTitle: "关于 \(App.name)", action: #selector(about), keyEquivalent: "").target = self
-        app.addItem(withTitle: "偏好设置…", action: #selector(options), keyEquivalent: ",").target = self
+        app.addItem(withTitle: tr("关于 \(App.name)", "About \(App.name)"), action: #selector(about), keyEquivalent: "").target = self
+        app.addItem(withTitle: tr("偏好设置…", "Preferences…"), action: #selector(options), keyEquivalent: ",").target = self
         app.addItem(.separator())
-        app.addItem(withTitle: "隐藏 \(App.name)", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
-        app.addItem(withTitle: "退出 \(App.name)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        let edit = menu("编辑")
-        for (name, selector, key) in [("撤销","undo:","z"), ("重做","redo:","Z"), ("剪切","cut:","x"),
-                                      ("复制","copy:","c"), ("粘贴","paste:","v"), ("全选","selectAll:","a")] {
+        app.addItem(withTitle: tr("隐藏 \(App.name)", "Hide \(App.name)"), action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        app.addItem(withTitle: tr("退出 \(App.name)", "Quit \(App.name)"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        let edit = menu(tr("编辑", "Edit"))
+        for (name, selector, key) in [(tr("撤销", "Undo"),"undo:","z"), (tr("重做", "Redo"),"redo:","Z"), (tr("剪切", "Cut"),"cut:","x"),
+                                      (tr("复制", "Copy"),"copy:","c"), (tr("粘贴", "Paste"),"paste:","v"), (tr("全选", "Select All"),"selectAll:","a")] {
             edit.addItem(withTitle: name, action: NSSelectorFromString(selector), keyEquivalent: key)
         }
-        let view = menu("窗口")
-        view.addItem(withTitle: "打开 \(App.name)", action: #selector(reopen), keyEquivalent: "0").target = self
-        view.addItem(withTitle: "重新读取鼠标", action: #selector(refresh), keyEquivalent: "r").target = self
-        view.addItem(withTitle: "最小化", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
-        view.addItem(withTitle: "关闭窗口", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        let view = menu(tr("窗口", "Window"))
+        view.addItem(withTitle: tr("打开 \(App.name)", "Open \(App.name)"), action: #selector(reopen), keyEquivalent: "0").target = self
+        view.addItem(withTitle: tr("重新读取鼠标", "Refresh mouse settings"), action: #selector(refresh), keyEquivalent: "r").target = self
+        view.addItem(withTitle: tr("最小化", "Minimize"), action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+        view.addItem(withTitle: tr("关闭窗口", "Close Window"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         NSApp.mainMenu = bar
     }
 
@@ -191,8 +195,9 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMess
                     session = id
                     mouse = nil
                     if let endpoint = state["endpoint"] as? [String:Any],
-                       let pid = endpoint["pid"] as? Int, let location = endpoint["location"] as? Int {
-                        mouse = MouseInterface.find(pid: pid, location: location)
+                       let model = endpoint["model"] as? [String: Any],
+                       let vid = model["vid"] as? Int, let pid = endpoint["pid"] as? Int {
+                        mouse = MouseInterface.find(vid: vid, pid: pid, location: endpoint["location"] as? Int)
                     }
                 }
                 message["hid"] = mouse?.summary
@@ -233,6 +238,13 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMess
         case "summary":
             if let title = data["title"] as? String { system.updateSummary(title) }
         case "loginSettings": system.openLoginSettings()
+        case "language":
+            guard let value = data["value"] as? String, let language = AppLanguage(rawValue: value) else { return }
+            AppLanguage.current = language
+            configureMenu()
+            configureToolbar()
+            system.updateLanguage()
+            syncSystem()
         case "system":
             guard let key = data["key"] as? String, let enabled = data["enabled"] as? Bool else { return }
             do {
@@ -277,9 +289,9 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMess
     }
 
     private func startTest(_ duration: Double) {
-        guard let mouse, mouse.summary["size"] == 11,
+        guard let mouse,
               let device = IOHIDDeviceCreate(nil, IOHIDDeviceGetService(mouse.device)) else {
-            deliver(["type":"error", "error":"未找到 AW610M 的 11 字节输入接口"])
+            deliver(["type":"error", "error":tr("未找到当前鼠标的输入接口", "No input interface was found for the selected mouse.")])
             return
         }
         mouseTest?.stop()
@@ -328,7 +340,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMess
     private func exportPresets(_ value: String) {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.json]
-        panel.nameFieldStringValue = "AW610M-预设.json"
+        panel.nameFieldStringValue = tr("Alienware-预设.json", "Alienware-Presets.json")
         panel.beginSheetModal(for: window) { result in
             guard result == .OK, let url = panel.url else { return }
             do {

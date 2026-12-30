@@ -1,10 +1,18 @@
-const testTabs={buttons:"按键",wheel:"滚轮",motion:"移动轨迹",rate:"回报率"};
-const testTimes=[10,30,60].map(s=>[s,s+" 秒"]);
-const physicalButtons=keys.slice(0,5);
+let testTabs, testTimes, testMetrics;
+function testingLabels(){
+    testTabs={buttons:tr("按键"),wheel:tr("滚轮"),motion:tr("移动轨迹"),rate:tr("回报率")};
+    testTimes=[10,30,60].map(s=>[s,s+tr(" 秒")]);
+    testMetrics={
+        wheel:[[tr("向上滚动"),tr("格")],[tr("向下滚动"),tr("格")],[tr("净滚动量"),tr("格")],[tr("换向"),english?"":tr("次")]],
+        motion:[[tr("X 位移"),""],[tr("Y 位移"),""],[tr("累计路径"),""],[tr("移动报告"),tr("份")]],
+        rate:[[tr("当前回报率"),"Hz"],[tr("平均回报率"),"Hz"],[tr("中位间隔"),"ms"],[tr("P95 间隔"),"ms"]]
+    };
+}
+testingLabels();
 
 function newTest(duration,threshold){
     return {duration,threshold,running:false,last:null,trace:[[0,0]],rates:[],scroll:[],
-        shifts:[0,0],flash:Array(7).fill(0)};
+        shifts:[0,0],flash:Array(10).fill(0)};
 }
 
 let measure=newTest(ui.seconds);
@@ -13,14 +21,14 @@ function performancePage(){
     return `<section class="test">
         <header class="test-head row">
             <div class="device-icon">${icon("mouse")}</div>
-            <div class="device-name"><span>AW610M</span><small>${esc(statusLabel())}</small></div>
+            <div class="device-name"><span>${modelName()}</span><small>${esc(statusLabel())}</small></div>
             <span class="spacer"></span>
-            <label for="testTime">时长</label>${select("testTime","测试时长",testTimes,ui.seconds,measure.running)}
-            ${action("resetTest","重置","undo","outlined",measure.running||!measure.last)}
-            ${action("toggleTest","开始测试","play","primary",!online())}
+            <label for="testTime">${tr("时长")}</label>${select("testTime",tr("测试时长"),testTimes,ui.seconds,measure.running)}
+            ${action("resetTest",tr("重置"),"undo","outlined",measure.running||!measure.last)}
+            ${action("toggleTest",tr("开始测试"),"play","primary",!canTest())}
         </header>
         <div class="test-body">
-            <div class="test-tabs" aria-label="测试项目">${Object.entries(testTabs).map(([id,name])=>
+            <div class="test-tabs" aria-label="${tr("测试项目")}">${Object.entries(testTabs).map(([id,name])=>
                 `<button data-action="testTab" data-test="${id}">${name}</button>`).join("")}
                 <span class="spacer"></span><span id="testState" role="status"></span>
                 <span id="elapsed"></span></div>
@@ -36,25 +44,19 @@ function buttonPanel(){
         <div id="testMouse" inert></div>
         <div class="button-data">
             <div class="click-stats">
-                <div><span>累计点击</span><strong id="clickTotal"></strong><small>次</small></div>
-                <div><span>平均点击速度</span><strong id="clickRate"></strong><small>CPS</small></div>
+                <div><span>${tr("累计点击")}</span><strong id="clickTotal"></strong><small>${tr("次")}</small></div>
+                <div><span>${tr("平均点击速度")}</span><strong id="clickRate"></strong><small>CPS</small></div>
             </div>
             <table class="click-table">
-                <thead><tr><th>按键</th><th>次数</th><th>按住时长</th><th>按下间隔</th><th>短间隔</th></tr></thead>
+                <thead><tr><th>${tr("按键")}</th><th>${tr("次数")}</th><th>${tr("按住时长")}</th><th>${tr("按下间隔")}</th><th>${tr("短间隔")}</th></tr></thead>
                 <tbody>${physicalButtons.map(([id,label])=>`<tr id="click${id}"><td><b>${id}</b>${label}</td>
                     <td></td><td></td><td></td><td></td></tr>`).join("")}</tbody>
             </table>
-            <div class="dpi-test row"><span>DPI 档位</span><strong id="testDpi"></strong>
-                <span class="spacer"></span><span>升档 <b id="stepUp"></b></span><span>降档 <b id="stepDown"></b></span></div>
+            <div class="dpi-test row"><span>${tr("DPI 档位")}</span><strong id="testDpi"></strong>
+                <span class="spacer"></span><span>${tr("升档 ")}<b id="stepUp"></b></span><span>${tr("降档 ")}<b id="stepDown"></b></span></div>
         </div>
     </div>`;
 }
-
-const testMetrics={
-    wheel:[["向上滚动","格"],["向下滚动","格"],["净滚动量","格"],["换向","次"]],
-    motion:[["X 位移",""],["Y 位移",""],["累计路径",""],["移动报告","份"]],
-    rate:[["当前回报率","Hz"],["平均回报率","Hz"],["中位间隔","ms"],["P95 间隔","ms"]]
-};
 
 function graphPanel(){
     return `<div class="test-graph">
@@ -70,7 +72,7 @@ function renderTest(){
     html("#testArea",ui.test==="buttons"?buttonPanel():graphPanel());
     if (ui.test==="buttons"){
         $("#testMouse").append($("#product"));
-        $("#deviceArt").classList.toggle("dark-shell",device.info?.sku===0);
+        $("#deviceArt").classList.toggle("dark-shell",device.info?.sku!==1);
     }
     const area=$("#testArea");
     area.oncontextmenu=event=>event.preventDefault();
@@ -85,29 +87,29 @@ function updateTestControls(){
     $("#testTime").disabled=running;
     $('[data-action="resetTest"]').disabled=running||!last;
     const toggle=$('[data-action="toggleTest"]');
-    toggle.innerHTML=running?icon("close")+"停止测试":icon("play")+(last?"重新测试":"开始测试");
-    toggle.disabled=!online();
+    toggle.innerHTML=running?icon("close")+tr("停止测试"):icon("play")+(last?tr("重新测试"):tr("开始测试"));
+    toggle.disabled=!canTest();
     toggle.className=running?"outlined":"primary";
     $(".test").classList.toggle("running",running);
-    text("#testState",!online()?"等待连接":running?"测试中":last?(last.elapsed>=measure.duration?"测试完成":"已停止"):"准备就绪");
+    text("#testState",!canTest()?tr("等待连接"):running?tr("测试中"):last?(last.elapsed>=measure.duration?tr("测试完成"):tr("已停止")):tr("准备就绪"));
     updateTestHint();
 }
 
 function updateTestHint(){
     const {last,threshold,running}=measure;
     const hints={
-        buttons:threshold?`同一按键两次按下间隔不超过 ${Math.round(threshold)} ms 计入短间隔。DPI 只记录实际档位变化。`:
-            "在鼠标图上依次按下五个按键，观察对应位置。DPI 键只记录实际档位变化。",
-        wheel:"向上和向下滚动，观察每段的刻度和换向。方向取自鼠标原始报告，不受 macOS 自然滚动影响。",
-        motion:"移动鼠标绘制轨迹。位移和路径使用传感器原始计数，不受系统指针加速影响。",
-        rate:"持续快速移动鼠标。只统计非零位移，剔除超过 50 ms 的停顿。中位数和 P95 在结束后计算。"
+        buttons:threshold?tr("同一按键两次按下间隔不超过 {0} ms 计入短间隔。DPI 只记录实际档位变化。",Math.round(threshold)):
+            tr("在鼠标图上依次按下五个按键，观察对应位置。DPI 键只记录实际档位变化。"),
+        wheel:tr("向上和向下滚动，观察每段的刻度和换向。方向取自鼠标原始报告，不受 macOS 自然滚动影响。"),
+        motion:tr("移动鼠标绘制轨迹。位移和路径使用传感器原始计数，不受系统指针加速影响。"),
+        rate:tr("持续快速移动鼠标。只统计非零位移，剔除超过 50 ms 的停顿。中位数和 P95 在结束后计算。")
     };
     let message=hints[ui.test];
-    if (!online()) message="请连接并唤醒 AW610M，再开始测试。";
-    else if (running) message+="　按 Esc 停止。";
-    else if (!last) message="一次测试同时记录四项。"+message;
-    else if (!last.count && !last.up && !last.down && !last.clicks.some(Boolean)) message="未收到鼠标输入。请在测试中操作 AW610M，并检查 macOS 的输入监控权限。";
-    else if (ui.test==="rate" && !last.mean) message="没有足够的移动报告。请持续移动 AW610M，并检查输入监控权限。";
+    if (!canTest()) message=tr("请连接并唤醒鼠标，再开始测试。");
+    else if (running) message+=tr("　按 Esc 停止。");
+    else if (!last) message=tr("一次测试同时记录四项。")+message;
+    else if (!last.count && !last.up && !last.down && !last.clicks.some(Boolean)) message=tr("未收到鼠标输入。请在测试中操作当前鼠标，并检查 macOS 的输入监控权限。");
+    else if (ui.test==="rate" && !last.mean) message=tr("没有足够的移动报告。请持续移动当前鼠标，并检查输入监控权限。");
     text("#testHint",message);
 }
 
@@ -140,7 +142,7 @@ function testDpi(previous,current){
     if (measure.running) {
         const index=current>previous?0:1;
         measure.shifts[index]++;
-        measure.flash[5+index]=performance.now()+180;
+        measure.flash[model.buttons.includes(10)?8+index:8]=performance.now()+180;
     }
     if (ui.test==="buttons") updateButtons();
 }
@@ -152,7 +154,8 @@ function updateButtons(){
     text("#clickRate",last?.elapsed?(total/last.elapsed).toFixed(2):"—");
     const ms=value=>value==null?"—":value.toFixed(1)+" ms";
     const now=performance.now();
-    keys.forEach(([id],i)=>{
+    keys.forEach(([id])=>{
+        const i=id-1;
         const lit=running&&(flash[i]>now || (last?.held & (1<<i))!==0);
         $(`#keyHighlights [data-key="${id}"]`).classList.toggle("selected",lit);
         if(i>=5) return;
@@ -162,7 +165,7 @@ function updateButtons(){
         const values=[last?.clicks[i]??0,ms(last?.holds[i]),ms(last?.gaps[i]),last?.quick[i]??0];
         values.forEach((value,col)=>row.cells[col+1].textContent=value);
     });
-    text("#testDpi",device.info?`第 ${device.info.active+1} 档　${activeDpi(device.info)} DPI`:"—");
+    text("#testDpi",device.info?dpiLabel(device.info):"—");
     text("#stepUp",shifts[0]);
     text("#stepDown",shifts[1]);
 }
@@ -170,7 +173,7 @@ function updateButtons(){
 function updateTest(){
     const {last,duration,running}=measure;
     const elapsed=last?.elapsed??0;
-    text("#elapsed",`${elapsed.toFixed(1)} / ${duration} 秒`);
+    text("#elapsed",`${elapsed.toFixed(1)} / ${duration}${tr(" 秒")}`);
     $(".test-progress i").style.transform=`scaleX(${elapsed/duration})`;
     if (ui.test==="buttons") return updateButtons();
     const values={
@@ -185,7 +188,7 @@ function updateTest(){
 }
 
 function timeLabels(){
-    return Array.from({length:6},(_,i)=>measure.duration*i/5+" s");
+    return Array.from({length:6},(_,i)=>`<text x="${45+i*166}" y="253" text-anchor="middle">${measure.duration*i/5} s</text>`).join("");
 }
 
 function drawScrollPlot(){
@@ -202,16 +205,15 @@ function drawScrollPlot(){
         return `<rect x="${x}" y="${122-100*a/max}" width="11" height="${100*a/max}" fill="var(--accent)"/>
             <rect x="${x}" y="122" width="11" height="${100*b/max}" fill="var(--sub)"/>`;
     }).join("");
-    const times=timeLabels().map((v,i)=>`<text x="${45+i*166}" y="253" text-anchor="middle">${v}</text>`).join("");
-    html("#plot",`<svg class="chart" viewBox="0 0 910 266" role="img" aria-label="滚轮每段上下刻度">
+    html("#plot",`<svg class="chart" viewBox="0 0 910 266" role="img" aria-label="${tr("滚轮每段上下刻度")}">
         <text x="34" y="26" text-anchor="end">+${max}</text><text x="34" y="126" text-anchor="end">0</text>
-        <text x="34" y="226" text-anchor="end">−${max}</text>${times}
+        <text x="34" y="226" text-anchor="end">−${max}</text>${timeLabels()}
         <line x1="45" x2="875" y1="22" y2="22" stroke-dasharray="4 5"/>
         <line x1="45" x2="875" y1="122" y2="122"/>
         <line x1="45" x2="875" y1="222" y2="222" stroke-dasharray="4 5"/>${bars}</svg>`);
-    const direction=last?.wheel?`${last.wheel>0?"向上":"向下"} ${Math.abs(last.wheel)} 格`:"—";
-    html(".chart-caption",`<span class="legend">向上</span><span class="legend muted">向下</span>
-        <span class="spacer"></span>每格 ${duration/50} 秒　·　最近一次　${direction}`);
+    const direction=last?.wheel?`${last.wheel>0?tr("向上"):tr("向下")} ${Math.abs(last.wheel)}${tr(" 格")}`:"—";
+    html(".chart-caption",`<span class="legend">${tr("向上")}</span><span class="legend muted">${tr("向下")}</span>
+        <span class="spacer"></span>${tr("每格 ")}${duration/50}${tr(" 秒　·　最近一次　")}${direction}`);
 }
 
 function drawMotion(){
@@ -224,23 +226,35 @@ function drawMotion(){
     const scale=Math.min(800/Math.max(1,right-left),216/Math.max(1,bottom-top));
     const x=455-(left+right)*scale/2,y=133-(top+bottom)*scale/2;
     const [endX,endY]=points[points.length-1];
-    html("#plot",`<svg class="chart trail" viewBox="0 0 910 266" role="img" aria-label="AW610M 相对移动轨迹">
+    html("#plot",`<svg class="chart trail" viewBox="0 0 910 266" role="img" aria-label="${tr("鼠标相对移动轨迹")}">
         <defs><pattern id="grid" width="22" height="22" patternUnits="userSpaceOnUse">
             <circle cx="1.5" cy="1.5" r="1" fill="var(--line)"/></pattern></defs>
         <rect width="910" height="266" fill="url(#grid)"/>
         <g transform="translate(${x} ${y}) scale(${scale})"><polyline points="${points.join(" ")}" vector-effect="non-scaling-stroke"/></g>
         <circle cx="${x}" cy="${y}" r="6" fill="none" stroke="var(--sub)" stroke-width="1.5"/>
         <circle cx="${x+endX*scale}" cy="${y+endY*scale}" r="3.5" fill="var(--accent)"/></svg>`);
-    html(".chart-caption",`<span class="legend hollow">起点</span><span class="legend">当前位置</span>
-        <span class="spacer"></span>等比缩放　·　原始计数`);
+    html(".chart-caption",`<span class="legend hollow">${tr("起点")}</span><span class="legend">${tr("当前位置")}</span>
+        <span class="spacer"></span>${tr("等比缩放　·　原始计数")}`);
 }
 
 function drawRate(){
     const {rates,duration,last}=measure;
     const max=Math.max(1250,Math.ceil(Math.max(0,...rates.map(p=>p.n??0))/250)*250);
-    html("#plot",chart(rates,max,0,duration,timeLabels(),Infinity,5));
-    html(".chart-caption",`<span>移动报告　${last?.count??0} 份</span><span class="spacer"></span>
-        配置　${device.info?rateText(device.info.rate):"—"}　·　系统报告周期　${hid.interval?hid.interval+" μs":"—"}`);
+    const x=t=>45+t/duration*830;
+    const y=n=>228-n/max*212;
+    const ticks=Array.from({length:6},(_,i)=>{
+        const value=i*max/5;
+        return `<line x1="45" y1="${y(value)}" x2="875" y2="${y(value)}"/><text x="34" y="${y(value)+4}" text-anchor="end">${Math.round(value)}</text>`;
+    }).join("");
+    let path="",dots="";
+    for(const [i,p] of rates.entries()){
+        if (p.n==null) continue;
+        const start=rates[i-1]?.n==null;
+        path+=(start?"M":"L")+x(p.t)+" "+y(p.n);
+        if (rates.length<=120 || start || i===rates.length-1) dots+=`<circle cx="${x(p.t)}" cy="${y(p.n)}" r="${rates.length<3?4:2.2}" fill="var(--accent)"><title>${esc(p.label)}</title></circle>`;
+    }
+    html("#plot",`<svg class="chart" viewBox="0 0 910 266" role="img" aria-label="${tr("回报率")}"><g>${ticks}${timeLabels()}</g><path d="${path}"/>${dots}</svg>`);
+    html(".chart-caption",`<span>${tr("移动报告　{0} 份",last?.count??0)}</span><span class="spacer"></span>${tr("配置　")}${device.info?rateText(device.info.rate):"—"}${tr("　·　系统报告周期　")}${hid.interval?hid.interval+" μs":"—"}`);
 }
 
 Object.assign(handlers,{

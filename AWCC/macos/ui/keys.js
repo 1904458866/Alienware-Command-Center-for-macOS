@@ -1,3 +1,4 @@
+const actionCount=n=>n===1?tr("1 个动作"):tr("{0} 个动作",n);
 const slotAt=id=>device.slots?.[id-1];
 const slotUsers=id=>keys.filter(([n])=>device.buttons?.[n-1]===id).map(([,name])=>name);
 const usedSlots=()=>device.slots.filter(s=>s?.count>0).length;
@@ -24,7 +25,7 @@ function resetMacro(){
 }
 
 function discardKey(fn){
-    if (dirtyKey()) modal("放弃当前编辑",note("此操作会丢弃尚未保存的按键或宏草稿。"),"放弃编辑",fn);
+    if (dirtyKey()) modal(tr("放弃当前编辑"),note(tr("此操作会丢弃尚未保存的按键或宏草稿。")),tr("放弃编辑"),fn);
     else fn();
 }
 
@@ -45,10 +46,10 @@ function selectSlot(id,bind=false){
 
 function bindingLabel(n){
     const id=device.buttons[n-1];
-    if (id===255) return buttonName(n)+" · 默认";
-    if (id>=1 && id<=10){
+    if (id===255) return buttonName(n)+tr(" · 默认");
+    if (id>=1 && id<=model.slots){
         const slot=slotAt(id);
-        if (slot?.count===2 && slot.actions[0]?.[0]===2) return describeAction(slot.actions[0])+" · 宏 "+id;
+        if (slot?.count===2 && slot.actions[0]?.[0]===2) return describeAction(slot.actions[0])+tr(" · 宏 ")+id;
     }
     return bindingName(id);
 }
@@ -62,8 +63,8 @@ function renderCallouts(){
         el.setAttribute("aria-label",label);
         el.querySelector("title").textContent=label;
     });
-    html("#stageBottom",`<div class="key-hint">选择鼠标上的按键，或从右侧拖入绑定</div>`);
-    html("#stageAction",action("defaultKey","恢复所选按键","undo","stage-button",ui.editor));
+    html("#stageBottom",`<div class="key-hint">${tr("选择鼠标上的按键，或从右侧拖入绑定")}</div>`);
+    html("#stageAction",action("defaultKey",tr("恢复所选按键"),"undo","stage-button",ui.editor));
 }
 
 function choice(fn,name,group,off=false){
@@ -72,37 +73,38 @@ function choice(fn,name,group,off=false){
 }
 
 function renderChoices(){
-    const defaults=[[255,"默认功能"],[0,"禁用"],[66,"提高 DPI"],[67,"降低 DPI"],[68,"狙击模式"],[65,"切换配置"],[69,"Fn 1"],[70,"Fn 2"]];
+    const defaults=[255,0,66,67,68,65,69,70];
+    if (isPro(model)) defaults.push(73);
     const groups=[
-        ["预定义按键",defaults.map(([id,name])=>choice(id,name)).join("")],
-        ["媒体控制",Object.entries(media).map(([code,name])=>`<button class="key-choice" data-action="media" data-code="${code}" data-match="${name}">${icon("play")}${name}<span class="spacer"></span>${icon("plus")}</button>`).join("")],
-        [`板载宏　${usedSlots()} / 10`,device.slots.map((slot,i)=>{
-            const label=`宏 ${i+1} · ${slot ? slot.count ? slot.count+" 个动作" : "空闲":"读取失败"}`;
-            return `<div class="slot-row">${choice(i+1,label,"macro",!slotReady(i+1)||!slot.count)}<button class="tool" data-action="slot" data-index="${i+1}" title="查看或编辑宏 ${i+1}" aria-label="查看或编辑宏 ${i+1}">${icon("edit")}</button></div>`;
+        [tr("预定义按键"),defaults.map(id=>choice(id,bindingName(id))).join("")],
+        [tr("媒体控制"),Object.entries(media).map(([code,name])=>`<button class="key-choice" data-action="media" data-code="${code}" data-match="${name}">${icon("play")}${name}<span class="spacer"></span>${icon("plus")}</button>`).join("")],
+        [`${tr("板载宏　")}${usedSlots()} / ${model.slots}`,device.slots.map((slot,i)=>{
+            const label=`${tr("宏 ")}${i+1} · ${slot ? slot.count ? actionCount(slot.count) : tr("空闲"):tr("读取失败")}`;
+            return `<div class="slot-row">${choice(i+1,label,"macro",!slotReady(i+1)||!slot.count)}<button class="tool" data-action="slot" data-index="${i+1}" title="${tr("查看或编辑宏 ")}${i+1}" aria-label="${tr("查看或编辑宏 ")}${i+1}">${icon("edit")}</button></div>`;
         }).join("")]
     ];
-    return `<label class="search">${icon("search")}<input id="keySearch" type="search" placeholder="搜索按键或宏" aria-label="搜索按键或宏" value="${esc(ui.query)}"></label>
+    return `<label class="search">${icon("search")}<input id="keySearch" type="search" placeholder="${tr("搜索按键或宏")}" aria-label="${tr("搜索按键或宏")}" value="${esc(ui.query)}"></label>
     <div class="key-groups">${groups.map(([title,body],i)=>`<details open><summary>${icon(i===0?"key":i===1?"play":"library")}${title}${icon("down")}</summary>${body}</details>`).join("")}
-    <p class="note" id="noMatches" hidden>没有匹配项</p></div>`;
+    <p class="note" id="noMatches" hidden>${tr("没有匹配项")}</p></div>`;
 }
 
 function renderKeys(){
     if (!device.buttons || !binding){html("#panel",unavailable("buttons"));html("#footer","");return;}
     renderCallouts();
     if (ui.editor) {renderMacro();return;}
-    const isMacro=binding.fn>=1&&binding.fn<=10;
+    const isMacro=binding.fn>=1&&binding.fn<=model.slots;
     html("#panel",`<div class="inner key-panel">
-        <div class="preset"><span>物理按键</span>${select("buttonId","物理按键",keys,ui.button)}</div>
-        <div class="binding-now">当前绑定<span>${bindingLabel(ui.button)}</span></div>
-        <button class="new-macro" data-action="newMacro">新建宏<span>${icon("plus")}</span></button>
-        <div class="pending-function">更改为 <strong>${bindingName(binding.fn)}</strong>
-            ${isMacro?select("bindingRepeat","宏重复方式",repeatModes,binding.repeat):""}</div>
-        ${binding.fn===68?note("按住后暂时使用第 1 档 DPI，松开后恢复原档。"):""}
-        ${[65,69,70].includes(binding.fn)?note("该功能可能依赖固件或官方软件。",true):""}
+        <div class="preset"><span>${tr("物理按键")}</span>${select("buttonId",tr("物理按键"),keys,ui.button)}</div>
+        <div class="binding-now">${tr("当前绑定")}<span>${bindingLabel(ui.button)}</span></div>
+        <button class="new-macro" data-action="newMacro">${tr("新建宏")}<span>${icon("plus")}</span></button>
+        <div class="pending-function">${tr("更改为 ")}<strong>${bindingName(binding.fn)}</strong>
+            ${isMacro?select("bindingRepeat",tr("宏重复方式"),repeatModes,binding.repeat):""}</div>
+        ${binding.fn===68?note(tr("按住后暂时使用第 1 档 DPI，松开后恢复原档。")):""}
+        ${[65,69,70].includes(binding.fn)?note(tr("该功能可能依赖固件或官方软件。"),true):""}
         ${renderChoices()}
     </div>`);
     if(ui.query) filterKeys();
-    renderFooter("保存按键",dirtyKey());
+    renderFooter(tr("保存按键"),dirtyKey());
 }
 
 function filterKeys(){
@@ -125,9 +127,10 @@ function chooseKey(fn){
 }
 
 function newMacro(mediaCode){
-    const order=mediaCode?[8,9,10,1,2,3,4,5,6,7]:[1,2,3,4,5,6,7,8,9,10];
+    const order=device.slots.map((_,i)=>i+1);
+    if (mediaCode) order.unshift(...order.splice(7,3));
     const id=order.find(n=>slotReady(n)&&!slotAt(n).count&&!slotUsers(n).length);
-    if (id===undefined) return toast("没有可用的空闲宏槽。请选择一个槽位查看内容后再编辑。",true);
+    if (id===undefined) return toast(tr("没有可用的空闲宏槽。请选择一个槽位查看内容后再编辑。"),true);
     discardKey(()=>{
         selectSlot(id,true);
         if (mediaCode) {
@@ -142,25 +145,24 @@ function macroRow(a,i,locked){
     const caption=describeAction(a);
     return `<div class="macro-row" data-index="${i}" title="${raw(a)}"><small>${pad(i+1)}</small><span>${esc(caption)}</span>
        <small>${delay?delay+" ms":""}</small>
-       <button class="tool" data-action="editAction" aria-label="编辑第 ${i+1} 个动作"${disabled(locked)}>${icon("edit")}</button>
-       <button class="tool" data-action="deleteAction" aria-label="移除第 ${i+1} 个动作"${disabled(locked)}>${icon("close")}</button></div>`;
+       <button class="tool" data-action="editAction" aria-label="${tr("编辑第 {0} 个动作",i+1)}"${disabled(locked)}>${icon("edit")}</button>
+       <button class="tool" data-action="deleteAction" aria-label="${tr("移除第 {0} 个动作",i+1)}"${disabled(locked)}>${icon("close")}</button></div>`;
 }
 
 function renderMacro(){
     const slot=slotAt(ui.slot),locked=!slotReady(ui.slot);
-    const options=device.slots.map((s,i)=>[i+1,`宏 ${i+1}　${s?(s.count?s.count+" 个动作":"空闲"):"读取失败"}`]);
+    const options=device.slots.map((s,i)=>[i+1,`${tr("宏 ")}${i+1}　${s?(s.count?actionCount(s.count):tr("空闲")):tr("读取失败")}`]);
     const users=slotUsers(ui.slot);
     html("#panel",`<div class="inner macro-panel">
-        <div class="macro-head">${tool("closeMacro","返回按键","back")}${select("macroSlot","宏槽位",options,ui.slot)}</div>
-        ${users.length?note("正在使用此宏的按键　"+users.join("、"),true):""}
-        ${locked?note(slot?.error||device.errors["slot"+ui.slot],true):`
+        <div class="macro-head">${tool("closeMacro",tr("返回按键"),"back")}${select("macroSlot",tr("宏槽位"),options,ui.slot)}</div>
+        ${users.length?note(tr("正在使用此宏的按键　")+users.join(tr("、")),true):""}
+        ${locked?note(errorText(slot?.error||device.errors["slot"+ui.slot]),true):`
         ${presetLine("macro")}
-        <label class="spec">输入按键序列
-        <textarea id="spec" spellcheck="false" rows="2" placeholder="cmd+c delay:150 cmd+v">${esc(macro.spec)}</textarea></label>
-        <div class="row">${action("generate","生成动作","plus","outlined")}<span class="spacer"></span>${action("addAction","添加单步","edit","outlined")}</div>
-        ${note("空格分隔按键，+ 连接组合键。生成会替换下方动作列表。")}
-        ${check("bindMacro","同时绑定到"+buttonName(ui.button),macro.bind)}
-        ${macro.bind?select("macroRepeat","宏重复方式",repeatModes,ui.repeat):""}`}
+        <label class="spec">${tr("按键序列")}<textarea id="spec" spellcheck="false" rows="2" placeholder="cmd+c delay:150 cmd+v">${esc(macro.spec)}</textarea></label>
+        <div class="row">${action("generate",tr("生成动作"),"plus","outlined")}<span class="spacer"></span>${action("addAction",tr("添加单步"),"edit","outlined")}</div>
+        ${note(tr("空格分隔按键，+ 连接组合键。生成会替换下方动作列表。"))}
+        ${check("bindMacro",tr("同时绑定到")+buttonName(ui.button),macro.bind)}
+        ${macro.bind?select("macroRepeat",tr("宏重复方式"),repeatModes,ui.repeat):""}`}
         <div id="macroPreview"></div>
     </div>`);
     renderMacroActions();
@@ -169,12 +171,12 @@ function renderMacro(){
 function renderMacroActions(){
     const locked=!slotReady(ui.slot);
     const list=macro.actions;
-    const n=list.length;
-    const error=macro.error || (pendingSequence()&&!macro.parsing?"按键序列已更改，请先生成动作或清空输入。":n>99?"动作数超过 99，请缩短序列":n&&list[n-1].slice(1,4).some(x=>x)?"结尾必须释放按键":"");
-    html("#macroPreview",`<div class="row"><strong>动作预览</strong><span class="spacer"></span><span>${n} / ${locked&&slotAt(ui.slot)?slotAt(ui.slot).count:99}</span></div>
+    const n=list.length,limit=maxActions(model);
+    const error=errorText(macro.error) || (pendingSequence()&&!macro.parsing?tr("按键序列已更改，请先生成动作或清空输入。"):n>limit?tr("动作数超过 {0}，请缩短序列",limit):n&&list[n-1].slice(1,4).some(x=>x)?tr("结尾必须释放按键"):"");
+    html("#macroPreview",`<div class="row"><strong>${tr("动作预览")}</strong><span class="spacer"></span><span>${n} / ${locked&&slotAt(ui.slot)?slotAt(ui.slot).count:limit}</span></div>
         ${error?note(error,true):""}
-        <div class="macro-actions">${n?list.map((a,i)=>macroRow(a,i,locked)).join(""):note("此宏槽没有动作。")}</div>`);
-    renderFooter(macro.bind?"保存并绑定":"保存宏",!locked&&n&&!error&&!macro.parsing&&dirtyKey());
+        <div class="macro-actions">${n?list.map((a,i)=>macroRow(a,i,locked)).join(""):note(tr("此宏槽没有动作。"))}</div>`);
+    renderFooter(macro.bind?tr("保存并绑定"):tr("保存宏"),!locked&&n&&!error&&!macro.parsing&&dirtyKey());
 }
 
 function parsedMacro(message) {
@@ -187,29 +189,29 @@ function parsedMacro(message) {
 
 function editAction(index){
     let a=index===null?[1,0,0,0,0,0]:macro.actions[index].slice();
-    const typeNames=[[1,"键盘"],[2,"媒体键"],[0,"鼠标按键"]];
+    const typeNames=[[1,tr("键盘")],[2,tr("媒体键")],[0,tr("鼠标按键")]];
     const controls=()=>{
-        const keyItems=[[0,"释放"],...Object.entries(usages).map(([n,k])=>[+n,k])];
+        const keyItems=[[0,tr("释放")],...Object.entries(usages).map(([n,k])=>[+n,k])];
         const keyPicker=(id,value)=>{
             const items=keyItems.slice();
             if (!usages[value]&&value) items.push([value,"0x"+byte(value)]);
-            return select(id,"键盘按键",items,value);
+            return select(id,tr("键盘按键"),items,value);
         };
         if (a[0]===1) return `<div class="row">${keyPicker("key1",a[2])}${keyPicker("key2",a[3])}</div>
             <div class="modifiers">${modifiers.map((name,i)=>check("mod"+i,name,a[1]&(1<<i))).join("")}</div>`;
-        if (a[0]===2) return select("mediaCode","媒体键",[[0,"释放"],...Object.entries(media).map(([n,name])=>[+n,name])],a[1]+256*a[2]);
-        return select("mouseKey","鼠标按钮",[[0,"释放"],[1,"左键"],[2,"右键"],[4,"中键"],[8,"后退"],[16,"前进"]],a[1]);
+        if (a[0]===2) return select("mediaCode",tr("媒体键"),[[0,tr("释放")],...Object.entries(media).map(([n,name])=>[+n,name])],a[1]+256*a[2]);
+        return select("mouseKey",tr("鼠标按钮"),[[0,tr("释放")],[1,tr("左键")],[2,tr("右键")],[4,tr("中键")],[8,tr("后退")],[16,tr("前进")]],a[1]);
     };
     if (a[0]>2 || a[0]===0&&(a[2]||a[3]||![0,1,2,4,8,16].includes(a[1])) ||
         a[0]===2&&(a[2]||a[3]||a[1]&&!media[a[1]])) {
-        modal("原始动作",note("此动作的格式尚未确认，保留原始内容。")+`<code>${raw(a)}</code>`);
+        modal(tr("原始动作"),note(tr("此动作的格式尚未确认，保留原始内容。"))+`<code>${raw(a)}</code>`);
         return;
     }
-    modal(index===null?"添加动作":"编辑动作",`<div class="action-editor">
-        ${select("actionType","动作类型",typeNames,a[0])}<div id="actionOptions">${controls()}</div>
-        <label class="row">动作延时（毫秒）${numeric("delay","延时",duration(a),0,65535)}</label>
-        ${note("单步编辑需要手动添加释放动作。")}
-        </div>`,"确定",()=>{
+    modal(index===null?tr("添加动作"):tr("编辑动作"),`<div class="action-editor">
+        ${select("actionType",tr("动作类型"),typeNames,a[0])}<div id="actionOptions">${controls()}</div>
+        <label class="row">${tr("动作延时（毫秒）")}${numeric("delay",tr("延时"),duration(a),0,65535)}</label>
+        ${note(tr("单步编辑需要手动添加释放动作。"))}
+        </div>`,tr("确定"),()=>{
         if (!$("#delay").value || !$("#delay").reportValidity()) return false;
         const ms=+$("#delay").value;
         let result;
@@ -233,9 +235,9 @@ function saveKeys(){
     if (!dirtyKey()) return;
     if (!ui.editor){
         const change={kind:"button",id:ui.button,function:binding.fn,repeat:binding.repeat};
-        const confirm=()=>apply(change,"已核对"+buttonName(ui.button)+"的绑定");
+        const confirm=()=>apply(change,tr("已核对{0}的绑定",buttonName(ui.button)));
         if (ui.button<=2 && binding.fn!==255) {
-            modal("更改主要按键",note("这会更改"+buttonName(ui.button)+"的默认点击操作。请确保能用触控板或其他鼠标恢复。",true),"确认保存",confirm);
+            modal(tr("更改主要按键"),note(tr("这会更改")+buttonName(ui.button)+tr("的默认点击操作。请确保能用触控板或其他鼠标恢复。"),true),tr("确认保存"),confirm);
         } else confirm();
         return;
     }
@@ -244,17 +246,18 @@ function saveKeys(){
     if (pendingSequence() || macro.parsing || macro.error) return;
     if (!changedActions() && macro.bind) {
         const change={kind:"button",id:button,function:ui.slot,repeat:ui.repeat};
-        modal("绑定现有宏",note("将宏 "+ui.slot+" 绑定到"+buttonName(button)+"，保留原宏内容。"),"确认绑定",
-            ()=>apply(change,"已保存按键绑定"));
+        modal(tr("绑定现有宏"),note(tr("绑定宏 {0} 到{1}，保留原宏内容。",ui.slot,buttonName(button))),tr("确认绑定"),
+            ()=>apply(change,tr("已保存按键绑定")));
         return;
     }
     const change={kind:"macro",slot:ui.slot,actions:copy(macro.actions),button,repeat:ui.repeat};
     const users=slotUsers(ui.slot);
-    const message=`将${slot.count?"覆盖":"写入"}宏 ${ui.slot} 的 ${change.actions.length} 个动作${button?"，并绑定到"+buttonName(button):""}。`;
-    modal("保存板载宏",note(message)+
-        (users.length?note("使用这个槽位的按键也会受影响，包括"+users.join("、")+"。",true):"")+
-        (change.actions.length>9?note("固件可能仅返回第 1 页。长宏写入后，若回读不全将无法再次覆盖。",true):""),
-        "确认保存",()=>apply(change,"宏已保存并核对"));
+    const message=tr("将{0}宏 {1}，共 {2}。",slot.count?tr("覆盖"):tr("写入"),ui.slot,actionCount(change.actions.length))+
+        (button?tr("同时绑定到{0}。",buttonName(button)):"");
+    modal(tr("保存板载宏"),note(message)+
+        (users.length?note(tr("使用这个槽位的按键也会受影响，包括")+users.join(tr("、"))+tr("。"),true):"")+
+        (change.actions.length>9?note(tr("固件可能仅返回第 1 页。长宏写入后，若回读不全将无法再次覆盖。"),true):""),
+        tr("确认保存"),()=>apply(change,tr("宏已保存并核对")));
 }
 
 Object.assign(handlers,{
@@ -265,7 +268,7 @@ Object.assign(handlers,{
     newMacro:()=>newMacro(),
     closeMacro:()=>discardKey(()=>{resetButton();resetMacro();renderPanel();}),
     generate:()=>{
-        if (!macro.spec.trim()) {toast("请输入按键序列",true);return;}
+        if (!macro.spec.trim()) {toast(tr("请输入按键序列"),true);return;}
         macro.parsing=true;
         renderMacroActions();
         send({op:"parse",text:macro.spec});

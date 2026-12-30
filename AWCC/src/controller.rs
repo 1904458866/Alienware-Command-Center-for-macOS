@@ -1,5 +1,5 @@
 use crate::backend_macos::{discover, Endpoint, MacHid};
-use crate::device::{parse_macro, PID_DONGLE};
+use crate::device::{parse_macro, DeviceError, AW720M_BT};
 use crate::protocol::{
     decode_battery, Battery, Change, Info, Light, Mouse, Outcome, Slot, Transport,
 };
@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 #[serde(tag = "op", rename_all = "camelCase")]
 enum Command {
     Refresh,
+    Select { pid: u16 },
     Parse { text: String },
     Apply { session: u64, change: Change },
 }
@@ -23,12 +24,12 @@ struct State {
     endpoint: Option<Endpoint>,
     status: &'static str,
     info: Option<Info>,
-    lighting: Option<[Light; 3]>,
+    lighting: Option<Vec<Light>>,
     battery: Option<Battery>,
     buttons: Option<[u8; 30]>,
     slots: Vec<Option<Slot>>,
     calibration: Option<u8>,
-    errors: BTreeMap<String, String>,
+    errors: BTreeMap<String, DeviceError>,
 }
 
 impl State {
@@ -52,14 +53,19 @@ impl State {
 
     fn load<T: Transport>(&mut self, mouse: &mut Mouse<T>) -> Outcome<()> {
         self.info = Some(mouse.info()?);
-        if mouse.pid == PID_DONGLE {
+        let model = mouse.model();
+        if model.has_battery(mouse.pid) {
             self.battery = self.record("battery", mouse.battery());
         }
-        self.lighting = self.record("lighting", mouse.lighting());
-        self.calibration = self.record("calibration", mouse.calibration());
+        if !model.zones.is_empty() {
+            self.lighting = self.record("lighting", mouse.lighting());
+        }
+        if !model.lod.is_empty() {
+            self.calibration = self.record("calibration", mouse.calibration());
+        }
         self.buttons = self.record("buttons", mouse.buttons());
-        self.slots = (1..=10).map(|_| None).collect();
-        for slot in 1..=10 {
+        self.slots = (1..=model.slots).map(|_| None).collect();
+        for slot in 1..=model.slots {
             self.read_slot(mouse, slot);
         }
         self.status = "online";
@@ -75,7 +81,7 @@ impl State {
         if self.status != "online" || self.session != session || !mouse.online()? {
             return Err("连接已改变，请重新读取后再保存".into());
         }
-        change.validate()?;
+        change.validate(mouse.pid)?;
         if let Change::Macro { slot, .. } = change {
             let current = self.slots[usize::from(*slot - 1)].as_ref();
             if !matches!(current,Some(s) if s.error.is_none()) {
@@ -86,27 +92,38 @@ impl State {
         let matched = match change {
             Change::Lighting { zones } => {
                 self.lighting = self.record("lighting", mouse.lighting());
-                self.lighting.is_some_and(|lights| {
+                self.lighting.as_ref().is_some_and(|lights| {
                     zones.iter().all(|z| {
                         let target = z.light.normalized();
-                        if z.id == 0 {
-                            lights[1] == target && lights[2] == target
+                        if lights.len() == 1 {
+                            lights[0] == target
+                        } else if z.id == 0 {
+                            lights[1..].iter().all(|light| *light == target)
                         } else {
                             lights[usize::from(z.id)] == target
                         }
                     })
                 })
             }
-            Change::Dpi { active, dpi, .. } => {
+            Change::Dpi {
+                active, dpi, rates, ..
+            } => {
                 self.info = self.record("info", mouse.info());
                 self.info
                     .as_ref()
-                    .is_some_and(|i| i.active == *active && i.dpi == *dpi)
+                    .is_some_and(|i| i.active == *active && i.dpi == *dpi && i.rates == *rates)
             }
             Change::Sensor { rate, lod } => {
                 self.info = self.record("info", mouse.info());
                 self.info.as_ref().is_some_and(|i| {
                     rate.is_none_or(|v| i.rate == v) && lod.is_none_or(|v| i.lod == v)
+                })
+            }
+            Change::Power { endurance, motion } => {
+                self.info = self.record("info", mouse.info());
+                self.info.as_ref().is_some_and(|i| {
+                    endurance.is_none_or(|v| i.endurance == Some(v))
+                        && motion.is_none_or(|v| i.motion == Some(v))
                 })
             }
             Change::Calibrate => {
@@ -148,6 +165,8 @@ impl State {
 
 struct Controller {
     state: State,
+    choices: Vec<(u16, String)>,
+    selected: Option<u16>,
     mouse: Option<Mouse<MacHid>>,
     scan: Instant,
     rf: Instant,
@@ -159,6 +178,8 @@ impl Controller {
     fn new() -> Self {
         let now = Instant::now();
         Self {
+            choices: Vec::new(),
+            selected: None,
             state: State {
                 status: "disconnected",
                 ..State::default()
@@ -192,19 +213,46 @@ impl Controller {
 
     fn detect(&mut self, force: bool) -> Outcome<bool> {
         self.scan = Instant::now();
-        let endpoint = discover()?;
+        let mut devices = discover()?;
+        let choices: Vec<_> = devices
+            .iter()
+            .map(|ep| {
+                let mode = if ep.pid == AW720M_BT {
+                    "Bluetooth"
+                } else if ep.wireless() {
+                    "2.4 GHz"
+                } else {
+                    "USB"
+                };
+                (ep.pid, format!("{} · {mode}", ep.model.name))
+            })
+            .collect();
+        let changed = self.choices != choices;
+        self.choices = choices;
+        if let Some(pid) = self.selected {
+            if let Some(index) = devices.iter().position(|ep| ep.pid == pid) {
+                devices.swap(0, index);
+            } else {
+                self.selected = None;
+            }
+        }
+        let endpoint = devices.into_iter().next();
         let same = match (&self.state.endpoint, &endpoint) {
             (Some(a), Some(b)) => a.same_device(b),
             (None, None) => true,
             _ => false,
         };
         if !force && same {
-            return Ok(false);
+            return Ok(changed);
         }
         self.mouse = None;
         self.state.endpoint = endpoint;
         self.clear("disconnected");
         if let Some(ep) = &mut self.state.endpoint {
+            if ep.pid == AW720M_BT {
+                self.state.status = "bluetooth";
+                return Ok(true);
+            }
             let mut mouse = ep.open()?;
             let online = mouse.online()?;
             self.mouse = Some(mouse);
@@ -223,7 +271,11 @@ impl Controller {
         let notices = mouse.io.listen()?;
         let online = self.state.status == "online";
         let mut event = None;
-        if mouse.pid == PID_DONGLE {
+        if mouse.model().pro() && notices.profile && online {
+            self.reload(true)?;
+            return Ok(Some("connection"));
+        }
+        if mouse.wireless() {
             let link = if let Some(up) = notices.rf {
                 Some(up)
             } else if self.rf.elapsed() >= Duration::from_secs(if online { 12 } else { 3 }) {
@@ -239,15 +291,17 @@ impl Controller {
             if !online {
                 return Ok(None);
             }
-            if notices.battery.is_some() || self.battery.elapsed() >= Duration::from_secs(30) {
-                self.battery = Instant::now();
-                let b = match notices.battery {
-                    Some(r) => decode_battery(&r),
-                    None => mouse.battery(),
-                };
-                self.state.battery = self.state.record("battery", b);
-                event = Some("battery");
-            }
+        }
+        if mouse.model().has_battery(mouse.pid)
+            && (notices.battery.is_some() || self.battery.elapsed() >= Duration::from_secs(30))
+        {
+            self.battery = Instant::now();
+            let b = match notices.battery {
+                Some(r) => decode_battery(&r, mouse.pid),
+                None => mouse.battery(),
+            };
+            self.state.battery = self.state.record("battery", b);
+            event = Some("battery");
         }
         if notices.dpi {
             self.state.info = self.state.record("info", mouse.info());
@@ -264,30 +318,35 @@ impl Controller {
         Ok(event)
     }
 
-    fn fault(&mut self, error: String) {
+    fn fault(&mut self, error: DeviceError) {
         self.mouse = None;
         self.clear("error");
         self.state.errors.insert("connection".into(), error);
     }
 
-    fn response(&self, cause: &str, error: Option<String>) -> Value {
+    fn response(&self, cause: &str, error: Option<DeviceError>) -> Value {
         let reports = self.mouse.as_ref().map(|mouse| &mouse.io.reports);
-        json!({"type":"state","cause":cause,"data":self.state,"error":error,"reports":reports})
+        json!({"type":"state","cause":cause,"data":self.state,"error":error,"reports":reports,"choices":self.choices})
     }
 
     fn command(&mut self, raw: &str) -> Value {
         match serde_json::from_str::<Command>(raw) {
-            Ok(Command::Refresh) => {
+            Ok(cmd @ (Command::Refresh | Command::Select { .. })) => {
+                if let Command::Select { pid } = cmd {
+                    self.selected = Some(pid);
+                }
                 if let Err(e) = self.detect(true) {
                     self.fault(e);
                 }
-                self.response("refresh", None)
+                let mut response = self.response("refresh", None);
+                response["models"] = json!(crate::device::MODELS);
+                response
             }
             Ok(Command::Apply { session, change }) => {
                 let result = self
                     .mouse
                     .as_mut()
-                    .ok_or_else(|| "当前没有连接鼠标".to_owned())
+                    .ok_or_else(|| DeviceError::from("当前没有连接鼠标"))
                     .and_then(|m| self.state.apply(m, session, &change));
                 self.response("apply", result.err())
             }
@@ -295,7 +354,9 @@ impl Controller {
                 Ok(actions) => json!({"type":"parsed","text":text,"actions":actions}),
                 Err(error) => json!({"type":"parsed","text":text,"error":error}),
             },
-            Err(e) => json!({"type":"error","error":format!("操作格式不正确，{e}")}),
+            Err(e) => {
+                json!({"type":"error","error":DeviceError::new("操作格式不正确，{0}",vec![e.to_string()])})
+            }
         }
     }
 }

@@ -20,7 +20,7 @@ extern "C" fn request(context: *const c_void, raw: *const c_char) {
         .to_string_lossy()
         .into_owned();
     if tx.send(value).is_err() {
-        let error = c"{\"type\":\"error\",\"error\":\"设备服务已停止，请重新打开应用\"}";
+        let error = c"{\"type\":\"error\",\"error\":{\"text\":\"设备服务已停止，请重新打开应用\",\"args\":[]}}";
         unsafe { aw_emit(error.as_ptr()) };
     }
 }

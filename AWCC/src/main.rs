@@ -7,3 +7,6 @@ mod protocol;
 fn main() {
     mac::run();
 }
+
+#[cfg(test)]
+mod model_tests;

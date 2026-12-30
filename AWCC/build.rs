@@ -1,11 +1,40 @@
 use std::{env, fs, path::PathBuf, process::Command};
 
 fn bundle_ui() {
+    let mut art = String::new();
+    for file in [
+        "mouse", "aw310m", "aw510m", "aw320m", "aw620m", "aw720m", "pro",
+    ] {
+        let svg = fs::read_to_string(format!("macos/ui/{file}.svg")).unwrap();
+        let prefix = if file == "mouse" {
+            String::new()
+        } else {
+            format!("{file}_")
+        };
+        art.push_str("<template class=\"mouse\">");
+        art.push_str(&svg);
+        for variant in ["", "_white"] {
+            let thumb = format!("{prefix}top{variant}_thumb.png");
+            if std::path::Path::new("macos/assets").join(&thumb).is_file() {
+                art.push_str(&format!(
+                    r#"<img class="thumb{variant}" src="asset:{thumb}" alt="">"#
+                ));
+            }
+        }
+        art.push_str("</template>");
+    }
     let mut html = include_str!("macos/ui/index.html")
         .replace("/* STYLE */", include_str!("macos/ui/style.css"))
-        .replace("<!-- MOUSE -->", include_str!("macos/ui/mouse.svg"))
+        .replace("<!-- MOUSE -->", &art)
         .replace("<!-- ICONS -->", include_str!("macos/ui/icons.svg"))
-        .replace("/* MODEL */", include_str!("macos/ui/model.js"))
+        .replace(
+            "/* MODEL */",
+            concat!(
+                include_str!("macos/ui/en.js"),
+                "\n",
+                include_str!("macos/ui/model.js")
+            ),
+        )
         .replace(
             "/* APP */",
             concat!(
@@ -64,6 +93,7 @@ fn main() {
             &format!("{arch}-apple-macos11.0"),
             "-emit-object",
             "macos/App.swift",
+            "macos/Language.swift",
             "macos/Reports.swift",
             "macos/Toolbar.swift",
             "macos/System.swift",
@@ -93,10 +123,7 @@ fn main() {
         .parent()
         .unwrap()
         .join("lib/swift/macosx");
-    println!(
-        "cargo:rustc-link-arg-bin=awcc=-L{}",
-        runtime.display()
-    );
+    println!("cargo:rustc-link-arg-bin=awcc=-L{}", runtime.display());
     println!("cargo:rustc-link-arg-bin=awcc={}", object.display());
     println!(
         "cargo:rustc-link-arg-bin=awcc=-L{}/usr/lib/swift",

@@ -1,28 +1,74 @@
-# Alienware Command Center for macOS
+<p align="center">
+  <img src="AWCC/macos/AlienHead.png" width="68" alt="">
+</p>
+<h1 align="center">Alienware Command Center for macOS</h1>
+<p align="center">
+  <strong>English</strong> &nbsp;·&nbsp; <a href="README.zh-CN.md">简体中文</a>
+</p>
+<p align="center">
+  Configure Alienware mice on your Mac. Tune DPI, assign buttons and preview lighting before saving to the mouse.
+</p>
+<p align="center">
+  <a href="#device-support">Device support</a> &nbsp;·&nbsp; <a href="#build-and-install">Build and install</a> &nbsp;·&nbsp; <a href="#first-connection">First connection</a>
+</p>
 
-由**白云**开发和维护的 Alienware AW610M 鼠标中文控制工具。支持 USB 有线连接和原装 2.4 GHz 无线接收器。应用直接与鼠标通信，无需安装 Windows 版 AWCC。这是第三方项目，非 Dell 官方产品。
+![AW610M dashboard with current DPI, polling rate, battery level and onboard macro usage](docs/screenshots/home-en.png)
 
-## 功能
+The dashboard shows the connected mouse, its firmware and its onboard settings. The menu bar keeps the current DPI and battery level in reach when you close the window.
 
-- 单独调整外星人徽标和灯条的颜色、亮度与灯效，保存和导入本机预设。
-- 设置五档 DPI、回报率和抬升高度，编辑七个实体按键的绑定和十个板载宏槽。
-- 测试按键、滚轮、移动轨迹和回报率，在菜单栏查看连接状态、电量和 DPI。
+## Inside the app
 
-连接、刷新和唤醒时只读取设备。灯光、按键、宏和 DPI 分别保存并回读。操作步骤可在应用的「使用帮助」中查看。
+| AlienFX lighting · AW620M | Button bindings · AW510M |
+| :---: | :---: |
+| [![Color wheel and three independent lighting zones](docs/screenshots/lighting-en.png)](docs/screenshots/lighting-en.png) | [![Ten physical buttons mapped on the mouse](docs/screenshots/bindings-en.png)](docs/screenshots/bindings-en.png) |
+| **DPI and polling rate · Pro Mouse** | **Input tests · AW720M** |
+| [![Five DPI stages with per-stage polling rates](docs/screenshots/dpi-en.png)](docs/screenshots/dpi-en.png) | [![Live button map and mouse input statistics](docs/screenshots/test-en.png)](docs/screenshots/test-en.png) |
 
-## 从源码构建
+- **Lighting** — Preview colors from two angles. Adjust zones independently or apply a change across all zones.
+- **Buttons and macros** — Pick a physical button on the mouse image. Assign a function, media control or onboard macro.
+- **Sensor** — Set DPI stages and polling rate. Adjust lift-off distance and calibrate the surface on supported models.
+- **Mouse test** — Record the five standard buttons, scrolling, movement and polling rate in a single run. Press **Esc** to stop early.
 
-最低部署目标为 macOS 11。登录启动需要 macOS 13 或更高版本。构建需要稳定版 Rust 和包含 Swift、macOS SDK 的 Xcode 命令行工具。
+## Device support
 
-在仓库根目录运行以下命令。
+| Mouse | Configuration link | DPI stages | Max DPI | Buttons | Lighting |
+| --- | --- | ---: | ---: | ---: | --- |
+| AW310M | 2.4 GHz | 3 | 12,000 | 6 | Light strip |
+| AW510M | USB | 5 | 16,000 | 10 | Single zone |
+| AW610M | USB / 2.4 GHz | 5 | 16,000 | 7 | Logo, light strip |
+| AW320M | USB | 5 | 19,000 | 6 | Logo |
+| AW620M | USB / 2.4 GHz | 5 | 26,000 | 7 | Logo, side, wheel |
+| AW720M | USB / 2.4 GHz | 5 | 26,000 | 8 | Logo |
+| Alienware Pro Mouse | USB / 2.4 GHz | 5 | 26,000 | 6 | None |
+
+The AW720M also supports input tests over Bluetooth. Use USB or its receiver to change settings. The Pro Mouse has 40 macro slots and a polling rate for each DPI stage, up to 8,000 Hz over USB or 4,000 Hz over 2.4 GHz. The other models have 10 macro slots each.
+
+**Hardware verification.** Read-only checks on an AW610M receiver covered firmware, DPI, lighting, battery, button mappings and macro slots. The other six models use device definitions from the original Dell package. Hardware verification is pending, particularly for lighting readback and multi-page macros.
+
+## Build and install
+
+Requires macOS 11 or later, stable Rust and Xcode Command Line Tools with Swift and the macOS SDK. Opening at login requires macOS 13 or later.
+
+Run these commands from the repository root.
 
 ```sh
 cd AWCC
 ./scripts/build-macos.sh
 ```
 
-脚本按本机架构构建，在 `AWCC/dist/` 生成 `Alienware Command Center.app` 和 ZIP 压缩包。应用使用本机临时签名，未经 Apple 公证。
+Move `AWCC/dist/Alienware Command Center.app` to **Applications** and open it. The script also creates a ZIP for the build Mac’s architecture. Local builds use an ad hoc signature and are not notarized by Apple.
 
-## 许可与素材
+## First connection
 
-程序代码采用 [MIT 许可证](LICENSE)。Inter 字体采用 [SIL Open Font License 1.1](AWCC/macos/assets/inter-OFL.txt)。Dell 和 Alienware 的图片、标识及衍生图形不在代码许可范围内，详见[素材来源与核验记录](AWCC/macos/ASSETS.md)。
+1. Connect your mouse by USB or plug in its original 2.4 GHz receiver and wake the mouse. If several models are connected, choose one in the device bar.
+2. Open **Preferences → App language** to choose **Follow macOS**, **English** or **简体中文**. By default, Chinese systems use Simplified Chinese and all other systems use English.
+3. Edit one section at a time. Connecting, waking and refreshing only read settings. Loading a preset updates the editor. **⌘S** saves the current section and reads it back for verification.
+4. If the input test gets no data, check **System Settings → Privacy & Security → Input Monitoring**. Quit other mouse utilities if they are using the device.
+
+Presets and optional 30-day battery history stay on this Mac, grouped by model. Closing the window keeps the app running. **⌘Q** stops monitoring and quits.
+
+## Project and licensing
+
+Developed and maintained by **白云 (Baiyun)**. This is an independent project with no affiliation with Dell.
+
+The code is available under the [MIT License](LICENSE). Inter is distributed under the [SIL Open Font License 1.1](AWCC/macos/assets/inter-OFL.txt). Dell and Alienware images, trademarks and derived artwork remain the property of their respective owners and are excluded from the code license. See [asset sources and verification notes](AWCC/macos/ASSETS.md).
