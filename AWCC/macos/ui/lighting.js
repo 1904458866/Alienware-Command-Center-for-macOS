@@ -101,7 +101,7 @@ function palette(){
     return `<div class="palette">
         <div class="wheel-wrap">
             <svg viewBox="0 -2 134 134" class="orbit" aria-hidden="true"><use href="#icon-orbit" width="176" height="130"/></svg>
-            <div id="wheel" tabindex="0" role="slider" aria-label="${tr("色轮，左右调节色相，上下调节饱和度")}" title="${tr("拖动调整色相和饱和度 · 方向键精调")}" aria-valuemin="0" aria-valuemax="360"><canvas width="420" height="420"></canvas><i></i></div>
+            <div id="wheel" tabindex="0" role="slider" aria-label="${tr("色轮，左右调节色相，上下调节饱和度")}" title="${tr("拖动调整色相和饱和度 · 方向键精调")}" aria-valuemin="0" aria-valuemax="360"><i></i></div>
             <div id="valueArc" role="slider" tabindex="0" aria-label="${tr("颜色明度")}" title="${tr("沿右侧圆弧拖动调整明度")}" aria-valuemin="0" aria-valuemax="100"><i></i></div>
         </div>
         <div class="channels">${["R","G","B"].map((label,i)=>`<div class="channel">
@@ -117,25 +117,6 @@ function palette(){
     </div>
     <div id="colorBank">${colorBank()}</div>
     ${field(tr("预设颜色"),`<div class="swatches">${defaultColors.map(code=>`<button class="swatch" aria-label="${tr("使用 #")}${code}" title="#${code}" data-action="color" data-color="${code}" style="background:#${code}"></button>`).join("")}</div>`)}`;
-}
-
-let wheelPixels;
-function drawWheel(){
-    const canvas=$("#wheel canvas");
-    if (!canvas) return;
-    const context=canvas.getContext("2d"),side=canvas.width;
-    if (!wheelPixels) {
-        wheelPixels=context.createImageData(side,side);
-        for (let y=0;y<side;y++) for (let x=0;x<side;x++) {
-            const dx=(x+.5)*2/side-1,dy=1-(y+.5)*2/side;
-            const hue=(Math.atan2(dy,dx)*180/Math.PI+360)%360;
-            const rgb=hsvToRgb(hue,Math.min(1,Math.hypot(dx,dy)),1);
-            const offset=(y*side+x)*4;
-            wheelPixels.data.set(rgb,offset);
-            wheelPixels.data[offset+3]=255;
-        }
-    }
-    context.putImageData(wheelPixels,0,0);
 }
 
 function renderLighting(){
@@ -154,7 +135,6 @@ function renderLighting(){
         ${mode>=7?note(tr("此模式仅支持读取，请选择其他灯效。"),true):""}
         ${mode>0&&mode<7?`<div class="light-controls">${brightness}${hasSpeed(mode)?speed:""}</div>`:""}
     </div>`);
-    drawWheel();
     renderFooter(tr("保存灯光"),dirtyLight(),tool("undo",tr("撤销 ⌘Z"),"undo",!undo.length)+tool("redo",tr("重做 ⇧⌘Z"),"undo",!redo.length));
     syncPalette();
 }
@@ -166,7 +146,7 @@ function syncPalette() {
         const [h,s,v]=heldHue||rgbToHsv(rgb());
         const angle=h*Math.PI/180;
         const valueAngle=(1-v)*Math.PI-Math.PI/2;
-        $("#wheel canvas").style.opacity=String(v);
+        $("#wheel").style.setProperty("--value",v);
         $("#wheel").setAttribute("aria-valuenow",Math.round(h));
         $("#wheel").setAttribute("aria-valuetext",`${tr("色相 ")}${Math.round(h)}${tr("°，饱和度 ")}${Math.round(s*100)}%`);
         $("#valueArc").setAttribute("aria-valuenow",Math.round(v*100));
@@ -234,32 +214,70 @@ function saveLights(){
 
 function updateView(){
     const side=ui.view==="preview" && ui.tab!=="keys";
+    const dark=device.info?.sku!==1;
+    const view=ui.page==="home" || ui.page==="fx"&&side?".view-preview":".view-top";
+    const visible=["home","fx"].includes(ui.page) || ui.page==="performance"&&ui.test==="buttons";
     $("#deviceArt").classList.toggle("side-view",side);
+    $("#deviceArt").classList.toggle("dark-shell",dark);
     $("#product").classList.toggle("side-product",side);
+    for (const image of $$("#deviceArt image")) {
+        const source=visible&&image.parentElement.matches(view)&&!image.classList.contains(dark?"shell-white":"shell-dark")?image.dataset.src:null;
+        if (image.getAttribute("href")===source) continue;
+        if (source===null) image.removeAttribute("href");
+        else image.setAttribute("href",source);
+    }
+    return view;
+}
+
+function previewZone(path,light,motion){
+    const {mode,brightness,tempo}=light;
+    const duration=[5000,3100,1650][tempo];
+    const animated=motion&&duration&&brightness&&hasSpeed(mode);
+    const colors=previewColors(light);
+    const zone=document.createElement("div");
+    zone.className="light-zone";
+    zone.style.opacity=mode>0&&mode<=7?brightness/100:0;
+    $("#product").append(zone);
+    const base=document.createElementNS(path.namespaceURI,"svg");
+    const group=path.parentNode.cloneNode(false);
+    group.append(path.cloneNode(true));
+    base.append(group);
+    zone.append(base);
+    const art=path.ownerSVGElement;
+    if (ui.page==="fx") {
+        const {x,y,width,height}=base.getBBox();
+        const frame=art.viewBox.baseVal;
+        Object.assign(zone.style,{left:100*x/frame.width+"%",top:100*y/frame.height+"%",
+            width:100*width/frame.width+"%",height:100*height/frame.height+"%"});
+        base.setAttribute("viewBox",[x,y,width,height].join(" "));
+    } else base.setAttribute("viewBox",art.getAttribute("viewBox"));
+    const timing={duration,iterations:Infinity};
+    for (const [index,color] of colors.entries()) {
+        const layer=index?base.cloneNode(true):base;
+        layer.style.fill="#"+hex(color);
+        if (index) zone.append(layer);
+        if (!animated) break;
+        if (mode===2) {
+            const opacity=Array.from({length:33},(_,i)=>0.59+0.41*Math.cos(i*Math.PI/16));
+            layer.animate({opacity},timing);
+        } else if (mode===5) {
+            layer.animate({opacity:[1,0.12,1],easing:"steps(1,end)"},timing);
+        } else if (index>0) {
+            const n=colors.length;
+            const fade=[{opacity:0,offset:(index-1)/n},{opacity:1,offset:index/n}];
+            if (index<n-1) fade.push({opacity:1,offset:(index+1)/n},{opacity:0,offset:(index+1)/n});
+            layer.style.opacity=0;
+            layer.animate(fade,timing);
+        }
+    }
 }
 
 function updatePreview(){
-    cancelAnimationFrame(previewTimer);
-    const lightPaths=model?model.zones.map((_,i)=>$$(`#deviceArt .leds [data-zone="${i+1}"]`)):[];
-    const live=online()&&lights&&(ui.page==="home"||ui.page==="fx"&&ui.tab==="light");
-    const animated=live&&prefs.motion&&!matchMedia("(prefers-reduced-motion: reduce)").matches&&
-        lights.some(l=>hasSpeed(l.mode)&&l.brightness);
-    const start=performance.now();
-    let last=-100;
-    function paint(now){
-        if (now-last>40) {
-            last=now;
-            lightPaths.forEach((paths,i)=>{
-                const [color,opacity]=live ? animatedColor(lights[i],animated?(now-start)/1000:0) : ["none",0];
-                for (const path of paths) {
-                    path.style.fill=color;
-                    path.style.opacity=opacity;
-                }
-            });
-        }
-        if (animated && !document.hidden) previewTimer=requestAnimationFrame(paint);
-    }
-    paint(start);
+    const view=updateView();
+    for (const zone of $$("#product .light-zone")) zone.remove();
+    if (!online() || !lights || !(ui.page==="home"||ui.page==="fx"&&ui.tab==="light")) return;
+    const motion=prefs.motion&&!document.hidden&&!matchMedia("(prefers-reduced-motion: reduce)").matches;
+    for (const path of $$("#deviceArt "+view+" .leds path")) previewZone(path,lights[+path.dataset.zone-1],motion);
 }
 
 function wheelPointer(el,e){

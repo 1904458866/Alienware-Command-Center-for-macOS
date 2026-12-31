@@ -5,8 +5,24 @@ cd "$(dirname "$0")/.."
 output=${1:-"$PWD/dist"}
 version=$(awk -F '"' '/^version = / {print $2; exit}' Cargo.toml)
 export MACOSX_DEPLOYMENT_TARGET=11.0
-cargo build --locked --release
-binary="${CARGO_TARGET_DIR:-target}/release/awcc"
+build=$(mktemp)
+trap 'rm -f "$build"' EXIT
+package=$(cargo pkgid --locked --package awcc)
+cargo build --locked --release --message-format=json-render-diagnostics > "$build"
+while IFS= read -r message; do
+    case "$message" in
+        *"\"package_id\":\"$package\""*)
+            case "$message" in
+                *'"reason":"build-script-executed"'*)
+                    ui=$(printf '%s\n' "$message" | plutil -extract out_dir raw -o - -)/ui
+                    ;;
+                *'"reason":"compiler-artifact"'*'"name":"awcc"'*)
+                    binary=$(printf '%s\n' "$message" | plutil -extract executable raw -o - -)
+                    ;;
+            esac
+            ;;
+    esac
+done < "$build"
 arch=$(lipo -archs "$binary")
 name="Alienware Command Center"
 app="$output/$name.app"
@@ -14,6 +30,7 @@ archive="$output/AWCC-$version-$arch.zip"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 install -m 755 "$binary" "$app/Contents/MacOS/AWCC"
 install -m 644 ../LICENSE macos/assets/inter-OFL.txt macos/ASSETS.md macos/AWCC.icns "$app/Contents/Resources/"
+ditto "$ui" "$app/Contents/Resources/ui"
 
 cat > "$app/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>

@@ -5,7 +5,9 @@ fn bundle_ui() {
     for file in [
         "mouse", "aw310m", "aw510m", "aw320m", "aw620m", "aw720m", "pro",
     ] {
-        let svg = fs::read_to_string(format!("macos/ui/{file}.svg")).unwrap();
+        let svg = fs::read_to_string(format!("macos/ui/{file}.svg"))
+            .unwrap()
+            .replace("href=\"asset:", "data-src=\"asset:");
         let prefix = if file == "mouse" {
             String::new()
         } else {
@@ -53,25 +55,24 @@ fn bundle_ui() {
                 "start();"
             ),
         );
+    let output = PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("ui");
+    fs::create_dir_all(output.join("assets")).unwrap();
     for asset in fs::read_dir("macos/assets").unwrap() {
         let path = asset.unwrap().path();
-        let mime = match path.extension().and_then(|ext| ext.to_str()) {
-            Some("png") => "image/png",
-            Some("ttf") => "font/ttf",
-            _ => continue,
-        };
-        let token = format!("asset:{}", path.file_name().unwrap().to_str().unwrap());
-        let encoded = Command::new("/usr/bin/base64")
-            .arg("-i")
-            .arg(&path)
-            .output()
-            .unwrap();
-        assert!(encoded.status.success(), "资源编码失败 {path:?}");
-        let data = String::from_utf8(encoded.stdout).unwrap();
-        html = html.replace(&token, &format!("data:{mime};base64,{}", data.trim()));
+        if !matches!(
+            path.extension().and_then(|ext| ext.to_str()),
+            Some("png" | "ttf")
+        ) {
+            continue;
+        }
+        let name = path.file_name().unwrap().to_str().unwrap();
+        let token = format!("asset:{name}");
+        if html.contains(&token) {
+            fs::copy(&path, output.join("assets").join(name)).unwrap();
+            html = html.replace(&token, &format!("assets/{name}"));
+        }
     }
-    let output = PathBuf::from(env::var_os("OUT_DIR").unwrap());
-    fs::write(output.join("ui.html"), html).unwrap();
+    fs::write(output.join("index.html"), html).unwrap();
 }
 
 fn main() {
@@ -93,6 +94,7 @@ fn main() {
             &format!("{arch}-apple-macos11.0"),
             "-emit-object",
             "macos/App.swift",
+            "macos/BackgroundMonitor.swift",
             "macos/Language.swift",
             "macos/Reports.swift",
             "macos/Toolbar.swift",

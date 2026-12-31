@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src file:; font-src file:">
 <title>Alienware Command Center</title>
 <style>/* STYLE */</style>
 </head>
@@ -21,7 +21,7 @@
       <div class="device-name"><span id="modelName">Alienware 鼠标</span><small id="linkText"></small></div>
       <div id="devicePicker"></div>
       <div class="spacer"></div>
-      <div id="quick" class="row"></div>
+      <div id="quick" class="row"><button id="quickDpi" data-action="openDpi"></button></div>
     </div>
     <section id="stage" aria-label="鼠标预览">
       <button id="batteryLink" data-page="battery" title="查看电量记录"></button>

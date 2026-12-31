@@ -4,7 +4,6 @@ use std::sync::mpsc::{self, Sender};
 
 unsafe extern "C" {
     fn aw_run(
-        html: *const c_char,
         icon: *const u8,
         size: usize,
         context: *const c_void,
@@ -26,8 +25,6 @@ extern "C" fn request(context: *const c_void, raw: *const c_char) {
 }
 
 pub fn run() {
-    let html = include_str!(concat!(env!("OUT_DIR"), "/ui.html"));
-    let page = CString::new(html).expect("界面资源包含无效字符");
     let (tx, rx) = mpsc::channel();
     let worker = std::thread::spawn(move || {
         controller::serve(rx, |value| {
@@ -38,7 +35,6 @@ pub fn run() {
     let icon = include_bytes!("../macos/AlienHead.png");
     unsafe {
         aw_run(
-            page.as_ptr(),
             icon.as_ptr(),
             icon.len(),
             std::ptr::from_ref(&tx).cast(),

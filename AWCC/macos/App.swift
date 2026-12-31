@@ -6,11 +6,11 @@ import UniformTypeIdentifiers
 typealias SendRequest = @convention(c) (UnsafeRawPointer, UnsafePointer<CChar>) -> Void
 
 @_cdecl("aw_run")
-func runApp(_ html: UnsafePointer<CChar>, _ icon: UnsafeRawPointer, _ size: Int,
+func runApp(_ icon: UnsafeRawPointer, _ size: Int,
             _ context: UnsafeRawPointer, _ send: @escaping SendRequest) {
     let application = NSApplication.shared
     let logo = NSImage(data: Data(bytes: icon, count: size))!
-    let app = App(html: String(cString: html), logo: logo) { command in
+    let app = App(logo: logo) { command in
         command.withCString { send(context, $0) }
     }
     UserDefaults.standard.register(defaults: [SystemControls.dockKey: true])
@@ -46,13 +46,13 @@ final class ControlWindow: NSWindow {
 
 final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMessageHandler, WKNavigationDelegate {
     static let name = "Alienware Command Center"
-    private let html: String
     private let logo: NSImage
     private var system: SystemControls!
     private let request: (String) -> Void
     private let preferences = "AlienFX.preferences.v2"
+    private let page = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "ui")!
     private var window: ControlWindow!
-    private var web: WKWebView!
+    private var web: WKWebView?
     private var controls: ControlToolbar!
     private var mouse: MouseInterface?
     private var session: Int?
@@ -61,9 +61,13 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMess
     private var hudTimer: Timer?
     private var ready = false
     private var authorizedQuit = false
+    private var snapshot: [String: Any]?
+    private var latestState: [String: Any]?
+    private var pendingAction: String?
+    private var suspendRequested = false
+    private var snapshotting = false
 
-    init(html: String, logo: NSImage, request: @escaping (String) -> Void) {
-        self.html = html
+    init(logo: NSImage, request: @escaping (String) -> Void) {
         self.logo = logo
         self.request = request
     }
@@ -87,22 +91,30 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMess
         window.titlebarSeparatorStyle = .none
         window.backgroundColor = .windowBackgroundColor
         configureToolbar()
-        let config = WKWebViewConfiguration()
-        config.websiteDataStore = .nonPersistent()
-        config.userContentController.add(self, name: "aw")
-        web = WKWebView(frame: NSRect(origin: .zero, size: size), configuration: config)
-        web.navigationDelegate = self
-        web.allowsMagnification = false
-        window.contentView = web
         window.setFrame(NSRect(origin: .zero, size: size), display: false)
         window.center()
         window.setFrameAutosaveName("AW610M.Main")
         configureMenu()
-        web.loadHTMLString(html, baseURL: nil)
-        if !login { showWindow() }
+        if login { request(#"{"op":"refresh"}"#) }
+        else { showWindow() }
+    }
+
+    private func loadInterface() {
+        guard web == nil else { return }
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        config.userContentController.add(self, name: "aw")
+        let web = WKWebView(frame: window.contentLayoutRect, configuration: config)
+        self.web = web
+        web.navigationDelegate = self
+        web.allowsMagnification = false
+        window.contentView = web
+        web.loadFileURL(page, allowingReadAccessTo: page.deletingLastPathComponent())
     }
 
     private func showWindow() {
+        suspendRequested = false
+        loadInterface()
         if window.isMiniaturized { window.deminiaturize(nil) }
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
@@ -110,7 +122,9 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMess
 
     private func openControl(_ action: String) {
         showWindow()
-        if ready && action != "show" { deliver(["type":"toolbar", "action":action]) }
+        if action == "show" { return }
+        if ready { deliver(["type":"toolbar", "action":action]) }
+        else { pendingAction = action }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -122,16 +136,64 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMess
         if ready { syncSystem() }
     }
 
+    func applicationDidHide(_ notification: Notification) { suspendInterface() }
+
+    func applicationDidUnhide(_ notification: Notification) {
+        suspendRequested = false
+        if window.isVisible && !window.isMiniaturized { loadInterface() }
+    }
+
+    func windowDidMiniaturize(_ notification: Notification) { suspendInterface() }
+
+    func windowDidDeminiaturize(_ notification: Notification) {
+        suspendRequested = false
+        loadInterface()
+    }
+
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        mouseTest?.stop()
         sender.orderOut(nil)
+        suspendInterface()
         return false
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        if !ready || authorizedQuit { return .terminateNow }
-        deliver(["type":"quit"])
+        if authorizedQuit || (web == nil && snapshot?["dirty"] as? Bool != true) { return .terminateNow }
+        suspendRequested = false
+        if ready { deliver(["type":"quit"]) }
+        else {
+            pendingAction = "quit"
+            loadInterface()
+        }
         return .terminateCancel
+    }
+
+    private func suspendInterface() {
+        suspendRequested = true
+        mouseTest?.stop()
+        saveInterface()
+    }
+
+    private func saveInterface() {
+        guard suspendRequested, ready, !snapshotting, window.attachedSheet == nil,
+              let web else { return }
+        snapshotting = true
+        web.callAsyncJavaScript("return exportInterfaceState()", arguments: [:], in: nil, in: .page) { [weak self, weak web] result in
+            guard let self, let web, self.web === web else { return }
+            self.snapshotting = false
+            switch result {
+            case .success(let value):
+                guard self.suspendRequested, let snapshot = value as? [String: Any] else { return }
+                self.snapshot = snapshot
+                self.ready = false
+                web.configuration.userContentController.removeScriptMessageHandler(forName: "aw")
+                web.navigationDelegate = nil
+                web.stopLoading()
+                self.window.contentView = nil
+                self.web = nil
+            case .failure(let error):
+                NSLog("保存界面状态失败，%@", error.localizedDescription)
+            }
+        }
     }
 
     func windowDidResignKey(_ notification: Notification) {
@@ -144,7 +206,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMess
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-        decisionHandler(action.request.url?.absoluteString == "about:blank" ? .allow : .cancel)
+        decisionHandler(action.request.url == page ? .allow : .cancel)
     }
 
     private func configureToolbar() {
@@ -184,7 +246,13 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMess
     @objc private func about() { openControl("about") }
     @objc private func options() { openControl("options") }
     @objc private func reopen() { showWindow() }
-    @objc private func refresh() { deliver(["type":"refresh"]) }
+    @objc private func refresh() {
+        if ready { deliver(["type":"refresh"]) }
+        else {
+            pendingAction = "refresh"
+            showWindow()
+        }
+    }
 
     func receiveState(_ json: String) {
         do {
@@ -201,14 +269,24 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMess
                     }
                 }
                 message["hid"] = mouse?.summary
+                if message["models"] == nil { message["models"] = latestState?["models"] }
+                if !ready {
+                    let value = try BackgroundMonitor.update(message, previous: latestState,
+                        preferences: UserDefaults.standard.string(forKey: preferences),
+                        summary: system.updateSummary, hud: showHUD)
+                    if let value { UserDefaults.standard.set(value, forKey: preferences) }
+                }
+                latestState = message
             }
             deliver(message)
         } catch { report(error) }
     }
 
     private func deliver(_ message: [String: Any]) {
-        web.callAsyncJavaScript("window.receive(message)", arguments: ["message":message], in: nil, in: .page) { result in
+        guard ready, let web else { return }
+        web.callAsyncJavaScript("window.receive(message)", arguments: ["message":message], in: nil, in: .page) { [weak self] result in
             if case .failure(let error) = result { NSLog("界面更新失败，%@", error.localizedDescription) }
+            self?.saveInterface()
         }
     }
 
@@ -259,7 +337,16 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMess
             ready = true
             var message: [String:Any] = ["type":"ready", "system":system.state]
             message["prefs"] = UserDefaults.standard.string(forKey: preferences)
+            message["snapshot"] = snapshot
+            message["state"] = latestState
+            snapshot = nil
             deliver(message)
+            if let action = pendingAction {
+                pendingAction = nil
+                if action == "quit" { deliver(["type":"quit"]) }
+                else if action == "refresh" { deliver(["type":"refresh"]) }
+                else { deliver(["type":"toolbar", "action":action]) }
+            }
         case "store":
             if let value = data["value"] as? String { UserDefaults.standard.set(value, forKey: preferences) }
         case "quit":
@@ -275,7 +362,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMess
             if let duration = data["duration"] as? Double { startTest(duration) }
         case "stop": mouseTest?.stop()
         case "hud":
-            if !NSApp.isActive, let text = data["text"] as? String { showHUD(text) }
+            if let text = data["text"] as? String { showHUD(text) }
         case "export":
             if let value = data["value"] as? String { exportPresets(value) }
         case "import": importPresets()
@@ -306,6 +393,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMess
     }
 
     private func showHUD(_ text: String) {
+        guard !NSApp.isActive else { return }
         hudTimer?.invalidate()
         hud?.orderOut(nil)
         let label = NSTextField(labelWithString: text)

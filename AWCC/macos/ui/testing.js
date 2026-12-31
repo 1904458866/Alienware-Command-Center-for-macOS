@@ -70,10 +70,8 @@ function renderTest(){
     restoreProduct();
     $$(".test-tabs button").forEach(el=>el.setAttribute("aria-pressed",el.dataset.test===ui.test));
     html("#testArea",ui.test==="buttons"?buttonPanel():graphPanel());
-    if (ui.test==="buttons"){
-        $("#testMouse").append($("#product"));
-        $("#deviceArt").classList.toggle("dark-shell",device.info?.sku!==1);
-    }
+    if (ui.test==="buttons") $("#testMouse").append($("#product"));
+    updateView();
     const area=$("#testArea");
     area.oncontextmenu=event=>event.preventDefault();
     area.onwheel=event=>{if(measure.running)event.preventDefault();};

@@ -107,22 +107,11 @@ function hsvToRgb(h,s,v) {
     return [f(5),f(3),f(1)];
 }
 
-function animatedColor(light,seconds) {
-    const {mode,brightness,tempo,colors} = light;
-    let rgb=colors[0], alpha=brightness/100;
-    const phase=tempo<=2 ? seconds/[5,3.1,1.65][tempo]%1 : 0;
-    if (!mode || mode>7 || brightness===0) return ["none",0];
-    if (mode===2) alpha*=0.18+0.82*(1+Math.cos(phase*2*Math.PI))/2;
-    if (mode===5) alpha*=phase<0.5 ? 1 : 0.12;
-    if (mode===3) {
-        const list=colors[2].some(v=>v) ? colors : colors.slice(0,2);
-        const i=Math.floor(phase*list.length), next=(i+1)%list.length;
-        const t=phase*list.length-i;
-        rgb=list[i].map((v,j)=>Math.round(v*(1-t)+list[next][j]*t));
-    }
-    if (mode===4 || mode===6) rgb=hsvToRgb(phase*360,1,1);
-    if (mode===7) rgb=[0,255,255];
-    return ["#"+hex(rgb),alpha];
+function previewColors({mode,colors}){
+    if (mode===3) return colors[2].some(v=>v)?colors:colors.slice(0,2);
+    if (mode===4 || mode===6) return [[255,0,0],[255,255,0],[0,255,0],[0,255,255],[0,0,255],[255,0,255]];
+    if (mode===7) return [[0,255,255]];
+    return [colors[0]];
 }
 
 function addSample(history,battery,time) {

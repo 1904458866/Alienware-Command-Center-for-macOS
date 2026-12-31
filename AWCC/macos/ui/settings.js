@@ -124,7 +124,7 @@ function lightTable(){
 function infoPanel(){
     const white=device.info?.sku===1;
     const artwork=art.get(model.name);
-    const thumb=isPro(model)?artwork.querySelector(".view-top .shell-"+(white?"white":"dark")).getAttribute("href"):
+    const thumb=isPro(model)?artwork.querySelector(".view-top .shell-"+(white?"white":"dark")).dataset.src:
         artwork.querySelector(white&&model.receiver&&model.wired?".thumb_white":".thumb").getAttribute("src");
     return `<div class="row identity"><img src="${thumb}" alt=""><h3>${modelName()}</h3><span class="spacer"></span>${tool("copyInfo",tr("复制设备信息"),"copy")}</div>
         ${details(infoRows())}

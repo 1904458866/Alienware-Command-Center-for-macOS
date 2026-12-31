@@ -39,7 +39,7 @@ const inputs={};
 const changes={};
 let device={status:"reading",errors:{},slots:[]};
 let systemState,choices=[],hid={},reports={},lights,dpi,sensor,power,binding,macro;
-let pending=null,busy=false,toastTimer,dialogAction,priorFocus,previewTimer;
+let pending=null,busy=false,toastTimer,dialogAction,priorFocus;
 const online = ()=>device.status==="online";
 const wireless = ()=>!!model && device.endpoint.pid===model.receiver;
 const bluetooth = ()=>device.status==="bluetooth";
@@ -81,6 +81,7 @@ function updateLanguage(system){
     $(".device-icon").setAttribute("aria-label",tr("查看设备信息"));
     $("#stage").setAttribute("aria-label",tr("鼠标预览"));
     $("#tabs").setAttribute("aria-label",tr("外设设置"));
+    $("#quickDpi").title=tr("打开 DPI 设置");
     $("#toast").hidden=true;
     return true;
 }
@@ -90,13 +91,64 @@ function updateProduct() {
     const svg=art.get(modelName())?.querySelector("svg");
     if (svg) product.replaceChildren(svg.cloneNode(true));
     else html("#product",`<svg id="deviceArt" class="placeholder" aria-label="${tr("未连接鼠标")}"><use href="#icon-mouse"/></svg>`);
-    $("#deviceArt").classList.toggle("dark-shell",device.info?.sku!==1);
     labelProduct();
     ui.button=4;
     ui.zone=1;
     ui.slot=1;
     measure=newTest(ui.seconds);
     pages.length=0;
+}
+
+function exportInterfaceState(){
+    if (busy || macro?.parsing || !$("#modal").hidden || measure.running || dragOrigin || draggedFn!==null) return null;
+    const root=ui.page==="fx"?"#editor":"#page";
+    const fields=$$(root+" input[id],"+root+" textarea[id]").filter(el=>!el.validity.valid ||
+        el===document.activeElement&&el.matches('textarea,input:not([type=checkbox]):not([type=range])')).map(el=>({
+        id:el.id,value:el.value,checked:el.checked,validation:el.validity.customError?el.validationMessage:""
+    }));
+    return copy({device,hid,reports,models,choices,ui,pages,lights,dpi,sensor,power,binding,macro,undo,redo,measure,heldHue,fields,
+        dirty:hasSettingsDraft(),presetIndex:prefs.presets.indexOf(ui.preset),
+        scroll:[$("#panel").scrollTop,$("#page").scrollTop],
+        expanded:$$("#panel .raw").map(el=>el.open),
+        focus:document.activeElement.id,
+        selection:[document.activeElement.selectionStart,document.activeElement.selectionEnd]
+    });
+}
+
+function restoreInterfaceState(snapshot,state){
+    ({device,hid,reports,models,choices}=snapshot);
+    selectModel(device.endpoint?.model);
+    updateProduct();
+    Object.assign(ui,snapshot.ui);
+    pages.push(...snapshot.pages);
+    ({lights,dpi,sensor,power,binding,macro,undo,redo,measure,heldHue}=snapshot);
+    if (snapshot.presetIndex>=0) ui.preset=prefs.presets[snapshot.presetIndex];
+    if (state && state.data.session!==device.session) {handleState(state);return;}
+    if (state) handleState({...state,cause:"resume"});
+    else updateSummary();
+    render();
+    for (const field of snapshot.fields) {
+        const el=document.getElementById(field.id);
+        if (!el) continue;
+        el.value=field.value;
+        if (field.checked!==undefined) el.checked=field.checked;
+        el.setCustomValidity(field.validation);
+    }
+    if ($("#panel :invalid")) {
+        const save=$('#footer [data-action="save"]');
+        if (save) save.disabled=true;
+        const temporary=$('[data-action="temporaryDpi"]');
+        if (temporary) temporary.disabled=true;
+        if ($("#dpiHint")) $("#dpiHint").hidden=false;
+    }
+    $$("#panel .raw").forEach((el,i)=>el.open=snapshot.expanded[i]);
+    $("#panel").scrollTop=snapshot.scroll[0];
+    $("#page").scrollTop=snapshot.scroll[1];
+    const focus=document.getElementById(snapshot.focus);
+    if (focus) {
+        focus.focus({preventScroll:true});
+        if (snapshot.selection[0]!==null) focus.setSelectionRange(...snapshot.selection);
+    }
 }
 
 const current = ()=>ui.tab==="settings" ? ui.setting : ui.tab;
@@ -168,7 +220,7 @@ function toolbarAction(action){
         case "fx":go("fx");break;
         case "options":go("options");break;
         case "about":go("about");break;
-        case "top":case "preview":ui.view=action;updateView();break;
+        case "top":case "preview":ui.view=action;updatePreview();break;
     }
 }
 
@@ -177,7 +229,10 @@ function render(){
     if (model && ui.tab==="light" && !hasLighting()) ui.tab="settings";
     if ((ui.setting==="calibration"&&!hasCalibration()) || (ui.setting==="battery"&&!hasBattery())) ui.setting="dpi";
     const page=ui.page;
-    if (page==="fx") restoreProduct();
+    if (page==="fx") {
+        restoreProduct();
+        $("#page").replaceChildren();
+    }
     document.body.dataset.page=page;
     document.body.dataset.tab=ui.tab;
     document.body.dataset.theme=prefs.theme;
@@ -195,7 +250,6 @@ function render(){
     }
     html("#tabs",Object.entries(tabs).filter(([id])=>id!=="light"||!model||hasLighting()).map(([id,[symbol,name]])=>
         `<button data-tab="${id}" role="tab" aria-selected="${id===ui.tab}" class="${active(id===ui.tab)}">${icon(symbol)}${name}</button>`).join(""));
-    html("#quick",`<button id="quickDpi" data-action="openDpi" title="${tr("打开 DPI 设置")}"></button>`);
     updateStatus();
     renderPanel();
     $("#panel").scrollTop=0;
@@ -231,13 +285,12 @@ function updateStatus() {
     $("#batteryLink").classList.toggle("low",!!device.battery?.critical);
     $("#batteryLink").title=device.battery?(device.battery.charging?tr("充电中"):tr("未充电"))+tr(" · 查看电量记录"):tr("查看连接和电池状态");
     text("#quickDpi",device.info?dpiLabel(device.info):"");
-    $("#deviceArt").classList.toggle("dark-shell",device.info?.sku!==1);
+    updateView();
 }
 
 function renderPanel(){
     html("#stageAction","");
     html("#stageBottom","");
-    updateView();
     const scroll=$("#panel").scrollTop;
     const expanded=$$("#panel .raw").map(el=>el.open);
     if (!online()) {
@@ -256,7 +309,7 @@ function renderPanel(){
     else renderSettings();
     $$("#panel .raw").forEach((el,i)=>el.open=!!expanded[i]);
     $("#panel").scrollTop=scroll;
-    updatePreview();
+    if (!online() || ui.tab!=="light" || !lights) updatePreview();
 }
 
 function unavailable(key) {
@@ -323,6 +376,10 @@ function handleState(message){
     selectModel(device.endpoint?.model);
     choices=message.choices;
     updateSummary();
+    if (message.cause==="resume") {
+        if (noDpiEdit && device.info) dpi=dpiValues();
+        return;
+    }
     if (device.battery && prefs.track && addSample(prefs.history,device.battery,Date.now())) store();
     if (switched || message.cause==="refresh") {
         if (!$("#modal").hidden) closeDialog();
@@ -377,6 +434,7 @@ function handleState(message){
         updateStatus();
         if (ui.tab==="settings" && (["battery","info","calibration"].includes(ui.setting) || ui.setting==="dpi"&&noDpiEdit&&message.cause==="dpi")) renderPanel();
     } else if (["home","battery"].includes(ui.page)) renderPage();
+    else if (ui.page==="performance") updateView();
 }
 
 function receive(message){
@@ -393,8 +451,12 @@ function receive(message){
                 Object.assign(prefs,JSON.parse(message.prefs));
                 for (const item of [...prefs.presets,...prefs.history]) item.model ??= "AW610M";
             }
-            render();
-            refresh();
+            if (message.snapshot) restoreInterfaceState(message.snapshot,message.state);
+            else {
+                render();
+                if (message.state) handleState(message.state);
+                else refresh();
+            }
             break;
         case "state":handleState(message);break;
         case "parsed":parsedMacro(message);break;
