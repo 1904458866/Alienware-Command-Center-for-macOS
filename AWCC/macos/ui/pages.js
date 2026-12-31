@@ -309,7 +309,7 @@ function batteryPage(data){
 }
 
 function systemOptions(){
-    const {login,menuBar,dock}=systemState;
+    const {login,menuBar,dock,hideDockOnClose}=systemState;
     const loginText={
         on:tr("已加入 macOS 登录项，下次登录时会在后台启动。"),
         off:tr("使用 macOS 登录项。建议先把应用放入「应用程序」文件夹。"),
@@ -324,8 +324,9 @@ function systemOptions(){
         <div class="row">${note(loginText[login],login==="approval")}
         ${login!=="unsupported"?action("loginSettings",tr("管理登录项…"),"","settings-link"):""}</div></div>
         <div class="system-entry">
-        ${toggle("menuBar",tr("在菜单栏显示图标"),menuBar,!dock)}
+        ${toggle("menuBar",tr("在菜单栏显示图标"),menuBar,!dock||hideDockOnClose)}
         ${toggle("dock",tr("在程序坞显示图标"),dock,!menuBar)}
+        ${toggle("hideDockOnClose",tr("关闭窗口时隐藏程序坞图标"),dock&&hideDockOnClose,!menuBar||!dock)}
         ${note(tr("保留一个入口即可随时打开控制中心。关闭窗口后应用继续运行，按 ⌘ Q 可退出。"))}</div>`;
 }
 
@@ -384,7 +385,7 @@ Object.assign(handlers,{
         prefs.history=[];store();renderPage();
     })
 });
-for (const key of ["login","menuBar","dock"]) changes[key]=el=>{
+for (const key of ["login","menuBar","dock","hideDockOnClose"]) changes[key]=el=>{
     el.disabled=true;
     native("system",{key,enabled:el.checked});
 };

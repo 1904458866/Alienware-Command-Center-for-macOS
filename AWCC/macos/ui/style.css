@@ -209,8 +209,7 @@ legend{color:var(--fg);font-size:.91em;text-align:center;padding:0 .7em;line-hei
 .palette{display:grid;grid-template-columns:37.5% 25% 1fr;align-items:center;gap:1.6%;margin:.42em 0;position:relative}
 .wheel-wrap{aspect-ratio:1;position:relative}
 .orbit{width:100%;height:100%;overflow:visible;color:var(--sub);position:absolute;pointer-events:none}
-#wheel{position:absolute;inset:10.448% 13.806% 10.448% 7.09%;border-radius:50%;border:1px solid #fffa;cursor:crosshair;background:#000;z-index:1}
-#wheel:before{content:"";position:absolute;inset:0;border-radius:50%;opacity:var(--value);background:radial-gradient(closest-side,white,#fff0),conic-gradient(from 90deg,red,magenta,blue,cyan,lime,yellow,red)}
+#wheel{position:absolute;inset:10.448% 13.806% 10.448% 7.09%;border-radius:50%;border:1px solid #fffa;cursor:crosshair;z-index:1;background:radial-gradient(closest-side,white,#fff0),conic-gradient(from 90deg,red,magenta,blue,cyan,lime,yellow,red)}
 #wheel i,#valueArc i{position:absolute;pointer-events:none;width:.96em;height:.96em;transform:translate(-50%,-50%);border:2px solid #fff;border-radius:100%;box-shadow:0 0 2px #000,inset 0 0 1px #0009}
 #valueArc{position:absolute;top:0;left:46.642%;width:53.358%;height:100%;cursor:ns-resize}
 #valueArc i{border:0;width:.85em;height:.85em;background:linear-gradient(#fff,#929292)}

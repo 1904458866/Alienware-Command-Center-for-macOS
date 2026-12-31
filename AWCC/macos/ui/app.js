@@ -406,7 +406,7 @@ function handleState(message){
                 case "lighting":
                     lights=copy(lightValues());
                     rememberColors(result.change);
-                    resetLighting();
+                    resetLighting(ui.color);
                     break;
                 case "dpi":dpi=dpiValues();break;
                 case "sensor":sensor=sensorValues();break;
@@ -417,6 +417,12 @@ function handleState(message){
             toast(result.success);
         }
         if (message.error) toast(errorText(message.error)+tr("。请在设备页核对当前设置，部分更改可能已生效。"),true);
+        if (result?.change.kind==="lighting" && ui.page==="fx" && current()==="light") {
+            syncToolbar();
+            updateStatus();
+            renderPanel();
+            return;
+        }
         render();
         return;
     }

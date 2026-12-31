@@ -95,7 +95,10 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMess
         window.center()
         window.setFrameAutosaveName("AW610M.Main")
         configureMenu()
-        if login { request(#"{"op":"refresh"}"#) }
+        if login {
+            system.windowVisibilityChanged(false)
+            request(#"{"op":"refresh"}"#)
+        }
         else { showWindow() }
     }
 
@@ -114,6 +117,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMess
 
     private func showWindow() {
         suspendRequested = false
+        system.windowVisibilityChanged(true)
         loadInterface()
         if window.isMiniaturized { window.deminiaturize(nil) }
         window.makeKeyAndOrderFront(nil)
@@ -152,6 +156,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMess
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         sender.orderOut(nil)
+        system.windowVisibilityChanged(false)
         suspendInterface()
         return false
     }

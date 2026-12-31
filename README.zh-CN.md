@@ -13,7 +13,7 @@
   调整 DPI、重新绑定按键、预览 AlienFX RGB 灯光，还能查看电量变化。
 </p>
 <p align="center">
-  <a href="https://github.com/1904458866/Alienware-Command-Center-for-macOS/releases/download/v2.3.0/AWCC-2.3.0-universal.dmg"><img src="docs/download-zh.png" width="260" alt="下载 macOS 通用版 DMG"></a>
+  <a href="https://github.com/1904458866/Alienware-Command-Center-for-macOS/releases/download/v2.3.1/AWCC-2.3.1-universal.dmg"><img src="docs/download-zh.png" width="260" alt="下载 macOS 通用版 DMG"></a>
 </p>
 <p align="center">
   <a href="https://github.com/1904458866/Alienware-Command-Center-for-macOS/releases/latest"><img src="https://img.shields.io/github/v/release/1904458866/Alienware-Command-Center-for-macOS?color=087576" alt="最新版本"></a>
@@ -62,9 +62,9 @@ AW720M 通过蓝牙连接时仅支持输入测试，调整板载设置请使用 
 
 ## 下载与安装
 
-下载 [macOS 通用版 DMG](https://github.com/1904458866/Alienware-Command-Center-for-macOS/releases/download/v2.3.0/AWCC-2.3.0-universal.dmg)，适用于 macOS 11 及以上版本，原生支持 Intel 和 Apple 芯片。打开 DMG，将 **Alienware Command Center** 拖入「应用程序」。升级前请先保存编辑并退出旧版。
+下载 [macOS 通用版 DMG](https://github.com/1904458866/Alienware-Command-Center-for-macOS/releases/download/v2.3.1/AWCC-2.3.1-universal.dmg)，适用于 macOS 11 及以上版本，原生支持 Intel 和 Apple 芯片。打开 DMG，将 **Alienware Command Center** 拖入「应用程序」。升级前请先保存编辑并退出旧版。
 
-[Apple 芯片版 ZIP](https://github.com/1904458866/Alienware-Command-Center-for-macOS/releases/download/v2.3.0/AWCC-2.3.0-arm64.zip) · [Intel 版 ZIP](https://github.com/1904458866/Alienware-Command-Center-for-macOS/releases/download/v2.3.0/AWCC-2.3.0-x86_64.zip) · [SHA-256 校验值](https://github.com/1904458866/Alienware-Command-Center-for-macOS/releases/download/v2.3.0/SHA256SUMS.txt) · [版本说明](https://github.com/1904458866/Alienware-Command-Center-for-macOS/releases/latest)
+[Apple 芯片版 ZIP](https://github.com/1904458866/Alienware-Command-Center-for-macOS/releases/download/v2.3.1/AWCC-2.3.1-arm64.zip) · [Intel 版 ZIP](https://github.com/1904458866/Alienware-Command-Center-for-macOS/releases/download/v2.3.1/AWCC-2.3.1-x86_64.zip) · [SHA-256 校验值](https://github.com/1904458866/Alienware-Command-Center-for-macOS/releases/download/v2.3.1/SHA256SUMS.txt) · [版本说明](https://github.com/1904458866/Alienware-Command-Center-for-macOS/releases/latest)
 
 应用使用本地临时签名，未经 Apple 公证，macOS 可能会阻止首次打开。AWCC 通过 macOS 内置的 HID 接口连接鼠标，无需单独安装外星人鼠标驱动。登录时自动启动需要 macOS 13 或更高版本。
 
@@ -83,10 +83,10 @@ cd AWCC
 
 1. 使用 USB 线连接鼠标，或插入原装 2.4 GHz 接收器并唤醒鼠标。连接多个型号时，可在设备栏切换。
 2. 打开 **偏好设置 → 界面语言**，选择「跟随 macOS」「English」或「简体中文」。默认跟随系统，中文系统使用简体中文，其他系统使用英文。
-3. 按页面分别编辑。连接、唤醒和刷新只读取设备，载入预设只更新编辑区。按 **⌘S** 保存当前页并回读核对。
+3. 按页面分别编辑。连接、唤醒和刷新只读取设备，载入预设只更新编辑区。按 **⌘S** 保存当前页并回读核对。在灯光页，有改动时仅保存变更的灯区。无改动时，点击「同步灯光」可将所选灯区的设置重新写入鼠标。
 4. 输入测试没有数据时，请检查 **系统设置 → 隐私与安全性 → 输入监控**。若设备被占用，请先退出其他鼠标控制工具。
 
-预设和可选的 30 天电量记录按型号保存在这台 Mac 上。关闭窗口后应用继续运行，按 **⌘Q** 停止监测并退出。
+预设和可选的 30 天电量记录按型号保存在这台 Mac 上。关闭窗口后应用继续运行，按 **⌘Q** 停止监测并退出。在「偏好设置」中开启「关闭窗口时隐藏程序坞图标」，即可在关闭窗口后只保留菜单栏入口。
 
 ## 参与维护
 

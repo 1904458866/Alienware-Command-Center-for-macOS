@@ -2,16 +2,27 @@ let undo=[],redo=[],heldHue,dragOrigin;
 const lightIds=()=>ui.zone===0 ? lights.map((_,i)=>i) : [ui.zone-1];
 const light=()=>lights[lightIds()[0]];
 const rgb=()=>light().colors[ui.color];
-const dirtyLight=()=>!!lights && !!device.lighting && !same(lights,lightValues());
+function sameLight(a,b){
+    if (a.mode!==b.mode) return false;
+    if (a.mode===0) return true;
+    if (a.brightness!==b.brightness || hasSpeed(a.mode)&&a.tempo!==b.tempo) return false;
+    if (a.mode===1) return same(a.colors[0],b.colors[0]);
+    return !colorsFor(a.mode) || same(a.colors,b.colors);
+}
+function changedLights(){
+    const saved=lightValues();
+    return lights.map((_,i)=>i).filter(i=>!sameLight(lights[i],saved[i]));
+}
+const dirtyLight=()=>!!lights && !!device.lighting && changedLights().length>0;
 function colorsFor(mode){
     if (model.maxMode===6&&[2,3,5].includes(mode)) return 3;
     return mode===3?2:[1,2,5].includes(mode)?1:0;
 }
 const hasSpeed=mode=>[2,3,4,5,6].includes(mode);
-const mixed=()=>ui.zone===0 && lights.some(z=>!same(z,lights[0]));
+const mixed=()=>ui.zone===0 && lights.some(z=>!sameLight(z,lights[0]));
 
-function resetLighting() {
-    ui.color=0;
+function resetLighting(color=0) {
+    ui.color=color;
     heldHue=null;
     dragOrigin=null;
     undo=[];
@@ -43,27 +54,30 @@ function historyStep(direction){
     renderPanel();
 }
 
-function editLight(change,full=false){
+function editLight(change){
     const before=dragOrigin||copy(lights);
     lightIds().forEach(index=>change(lights[index]));
     if (!dragOrigin) checkpoint(before);
-    if (full) renderPanel();
-    else syncPalette();
+    syncPalette();
 }
 
 function changeEffect(mode) {
     heldHue=null;
     ui.color=0;
+    const before=copy(lights);
     if (mode===6) {
-        const before=copy(lights);
         const wave=copy(light());
         wave.mode=6;
         lights=lights.map(()=>copy(wave));
-        checkpoint(before);
-        renderPanel();
-        return;
+    } else {
+        lightIds().forEach(i=>lights[i].mode=mode);
+        const saved=lightValues();
+        lights.forEach((z,i)=>{
+            if (z.mode===6) lights[i]=copy(saved[i]);
+        });
     }
-    editLight(z=>{z.mode=mode;},true);
+    checkpoint(before);
+    renderPanel();
 }
 
 function chooseRgb(value,preserve=false) {
@@ -81,7 +95,7 @@ function renderZones() {
     if (lights.length===1) return;
     html("#stageBottom",`<div class="zones zones-${lights.length}">${zoneNames.map((name,id)=>
         `<button data-zone="${id}" class="zone${active(ui.zone===id)}" aria-pressed="${ui.zone===id}">
-            <span class="tick">${icon("check")}</span>${id?`<b>${id}</b>`:""}${name}<i id="zone${id}"></i></button>`).join("")}</div>`);
+            <span class="tick">${icon("check")}</span>${id?`<b>${id}</b>`:""}${name}<i id="zone${id}">${id?"":"<span></span>".repeat(lights.length)}</i></button>`).join("")}</div>`);
 }
 
 function colorBank(){
@@ -122,31 +136,38 @@ function palette(){
 function renderLighting(){
     if (!lights || !device.lighting) {html("#panel",unavailable("lighting"));html("#footer","");return;}
     renderZones();
-    html("#stageAction",`<span id="mixed"${mixed()?"":" hidden"}>${tr("各区设置不同，仅同步改动的参数")}</span>`);
+    const mixedWave=mixed()&&lights.some(z=>z.mode===6);
+    html("#stageAction",'<span id="mixed" hidden></span>');
     const l=light(), mode=l.mode;
+    const zoneWave=mode===6&&lights.length>1&&ui.zone!==0;
     const brightness=field(tr("亮度"),`<div class="brightness"><input type="range" id="brightness" min="0" max="100" value="${l.brightness}" aria-label="${tr("灯区亮度")}"><output id="brightnessValue"></output></div>`,"intensity");
     const speed=field(tr("速度"),`<div class="brightness"><input type="range" id="speed" min="0" max="2" step="1" value="${l.tempo}" aria-label="${tr("灯效速度")}"><output id="speedValue"></output></div>`);
     html("#panel",`<div class="inner light-panel">
         ${presetLine("light")}
         ${field(tr("灯光效果"),effectMenu(mode),"effects")}
-        ${colorsFor(mode)?palette():""}
+        ${!mixedWave&&colorsFor(mode)?palette():""}
         ${mode===0?note(tr("保存后，该灯区的颜色和亮度将同时归零。")):""}
-        ${mode===6?note(tr("实验性整体灯效。部分固件拒绝写入彩虹波浪，保存后会回读核对。"),true):""}
+        ${zoneWave?note(tr("选中全部区域可调整彩虹波浪，或为当前灯区选择其他灯效。")):""}
+        ${mode===6&&!zoneWave&&!mixedWave?note(tr("实验性整体灯效。部分固件拒绝写入彩虹波浪，保存后会回读核对。"),true):""}
         ${mode>=7?note(tr("此模式仅支持读取，请选择其他灯效。"),true):""}
-        ${mode>0&&mode<7?`<div class="light-controls">${brightness}${hasSpeed(mode)?speed:""}</div>`:""}
+        ${!zoneWave&&!mixedWave&&mode>0&&mode<7?`<div class="light-controls">${brightness}${hasSpeed(mode)?speed:""}</div>`:""}
     </div>`);
-    renderFooter(tr("保存灯光"),dirtyLight(),tool("undo",tr("撤销 ⌘Z"),"undo",!undo.length)+tool("redo",tr("重做 ⇧⌘Z"),"undo",!redo.length));
+    renderFooter(tr("同步灯光"),true,tool("undo",tr("撤销 ⌘Z"),"undo",!undo.length)+tool("redo",tr("重做 ⇧⌘Z"),"undo",!redo.length));
     syncPalette();
 }
 
 function syncPalette() {
     const l=light();
-    $("#mixed").hidden=!mixed();
+    const hint=$("#mixed");
+    if (mixed()) hint.textContent=lights.some(z=>z.mode===6)?tr("请选择统一的灯效，再调整全部区域"):tr("各区设置不同，仅同步改动的参数");
+    else if ($("#brightness") && !l.brightness) hint.textContent=tr("灯区亮度为 0%，调高亮度即可预览灯效");
+    else hint.textContent="";
+    hint.hidden=!hint.textContent;
     if ($("#wheel")) {
         const [h,s,v]=heldHue||rgbToHsv(rgb());
         const angle=h*Math.PI/180;
         const valueAngle=(1-v)*Math.PI-Math.PI/2;
-        $("#wheel").style.setProperty("--value",v);
+        $("#wheel i").style.background="#"+hex(rgb());
         $("#wheel").setAttribute("aria-valuenow",Math.round(h));
         $("#wheel").setAttribute("aria-valuetext",`${tr("色相 ")}${Math.round(h)}${tr("°，饱和度 ")}${Math.round(s*100)}%`);
         $("#valueArc").setAttribute("aria-valuenow",Math.round(v*100));
@@ -178,12 +199,15 @@ function syncPalette() {
     if (lights.length>1) lights.forEach((z,i)=>{
         const id=i+1;
         const swatch=$("#zone"+id);
-        swatch.style.background=zonePaint(z);
+        const paint=zonePaint(z);
+        swatch.style.background=paint;
+        $("#zone0").children[i].style.background=paint;
         swatch.parentElement.title=`${zoneNames[id]} · ${effectName(z.mode)} · ${z.brightness}%`;
     });
-    if (lights.length>1) html("#zone0",lights.map(z=>`<span style="background:${zonePaint(z)}"></span>`).join(""));
-    const allowed=lights.every((z,i)=>same(z,lightValues()[i])||z.mode<=model.maxMode);
-    $('#footer [data-action="save"]').disabled=!writable()||!dirtyLight()||!allowed||!!$("#panel :invalid");
+    const changed=changedLights();
+    const save=$('#footer [data-action="save"]');
+    if (!pending) save.lastChild.textContent=changed.length?tr("保存灯光"):tr("同步灯光");
+    save.disabled=!writable()||!writableLights(changed)||!!$("#panel :invalid");
     $('#footer [data-action="undo"]').disabled=!undo.length||busy;
     $('#footer [data-action="redo"]').disabled=!redo.length||busy;
     const preset=$("#preset");
@@ -199,16 +223,24 @@ function zonePaint(z) {
     return "#"+hex(z.colors[0]);
 }
 
+function writableLights(changed){
+    const ids=changed.length?changed:lightIds();
+    if (ids.some(i=>lights[i].mode>model.maxMode)) return null;
+    if (lights.length>1 && ids.some(i=>lights[i].mode===6)) {
+        if (ui.zone!==0 || mixed()) return null;
+    }
+    return ids;
+}
+
 function saveLights(){
-    if (!dirtyLight() || $("#panel :invalid")) return;
-    const zones=[];
-    for (let i=0;i<lights.length;i++) if (!same(lights[i],lightValues()[i])) zones.push({id:i+1,light:copy(lights[i])});
-    if (lights.length>1 && zones.some(z=>z.light.mode===6)) {
-        if (lights.some(z=>!same(z,lights[0]))) return toast(tr("彩虹波浪只能用于全部区域，请先选中全部区域并统一灯效。"),true);
+    const ids=writableLights(changedLights());
+    if (!ids || $("#panel :invalid")) return;
+    if (lights.length>1 && lights[ids[0]].mode===6) {
         modal(tr("尝试整体彩虹波浪"),note(tr("将通过整体灯光指令同时更改全部灯区。部分固件会拒绝此模式，无法保证重新写回原厂波浪。")),tr("尝试保存"),
             ()=>apply({kind:"lighting",zones:[{id:0,light:copy(lights[0])}]},tr("已核对全部灯区的彩虹波浪")));
         return;
     }
+    const zones=ids.map(i=>({id:i+1,light:copy(lights[i])}));
     apply({kind:"lighting",zones},zones.length>1?tr("已保存并核对 {0} 个灯区",zones.length):tr("已保存并核对{0}",zoneNames[zones[0].id]));
 }
 
@@ -229,15 +261,20 @@ function updateView(){
     return view;
 }
 
-function previewZone(path,light,motion){
+function previewZone(path,light,motion,zone){
     const {mode,brightness,tempo}=light;
     const duration=[5000,3100,1650][tempo];
     const animated=motion&&duration&&brightness&&hasSpeed(mode);
     const colors=previewColors(light);
-    const zone=document.createElement("div");
-    zone.className="light-zone";
+    const layout=[ui.page,mode,animated?duration:0,colors.length].join("-");
     zone.style.opacity=mode>0&&mode<=7?brightness/100:0;
-    $("#product").append(zone);
+    if (zone.source===path && zone.layout===layout) {
+        for (let i=0;i<zone.children.length;i++) zone.children[i].style.fill="#"+hex(colors[i]);
+        return;
+    }
+    zone.source=path;
+    zone.layout=layout;
+    zone.replaceChildren();
     const base=document.createElementNS(path.namespaceURI,"svg");
     const group=path.parentNode.cloneNode(false);
     group.append(path.cloneNode(true));
@@ -274,10 +311,19 @@ function previewZone(path,light,motion){
 
 function updatePreview(){
     const view=updateView();
-    for (const zone of $$("#product .light-zone")) zone.remove();
-    if (!online() || !lights || !(ui.page==="home"||ui.page==="fx"&&ui.tab==="light")) return;
+    const visible=online() && lights && (ui.page==="home"||ui.page==="fx"&&ui.tab==="light");
+    const paths=visible?$$("#deviceArt "+view+" .leds path"):[];
+    const zones=$$("#product .light-zone");
+    for (const zone of zones.slice(paths.length)) zone.remove();
     const motion=prefs.motion&&!document.hidden&&!matchMedia("(prefers-reduced-motion: reduce)").matches;
-    for (const path of $$("#deviceArt "+view+" .leds path")) previewZone(path,lights[+path.dataset.zone-1],motion);
+    paths.forEach((path,i)=>{
+        const zone=zones[i]||document.createElement("div");
+        if (!zones[i]) {
+            zone.className="light-zone";
+            $("#product").append(zone);
+        }
+        previewZone(path,lights[+path.dataset.zone-1],motion,zone);
+    });
 }
 
 function wheelPointer(el,e){
@@ -326,8 +372,11 @@ function initPalette(){
         let [h,s,v]=heldHue||rgbToHsv(rgb());
         const delta=(["ArrowUp","ArrowRight"].includes(e.key)?1:-1)*(e.shiftKey?10:1);
         if (e.target.id==="valueArc") v=clamp(v+delta/100,0,1);
-        else if (["ArrowUp","ArrowDown"].includes(e.key)) s=clamp(s+delta/100,0,1);
-        else h=(360+h+delta)%360;
+        else {
+            if (v===0) v=1;
+            if (["ArrowUp","ArrowDown"].includes(e.key)) s=clamp(s+delta/100,0,1);
+            else h=(360+h+delta)%360;
+        }
         heldHue=[h,s,v];
         chooseRgb(hsvToRgb(h,s,v),true);
     });

@@ -13,7 +13,7 @@
   Set DPI, remap buttons, preview AlienFX RGB lighting and track battery life.
 </p>
 <p align="center">
-  <a href="https://github.com/1904458866/Alienware-Command-Center-for-macOS/releases/download/v2.3.0/AWCC-2.3.0-universal.dmg"><img src="docs/download-en.png" width="260" alt="Download the universal DMG for macOS"></a>
+  <a href="https://github.com/1904458866/Alienware-Command-Center-for-macOS/releases/download/v2.3.1/AWCC-2.3.1-universal.dmg"><img src="docs/download-en.png" width="260" alt="Download the universal DMG for macOS"></a>
 </p>
 <p align="center">
   <a href="https://github.com/1904458866/Alienware-Command-Center-for-macOS/releases/latest"><img src="https://img.shields.io/github/v/release/1904458866/Alienware-Command-Center-for-macOS?color=087576" alt="Latest release"></a>
@@ -62,9 +62,9 @@ The AW720M also supports input tests over Bluetooth. Use USB or its receiver to 
 
 ## Download and install
 
-Download the [universal DMG](https://github.com/1904458866/Alienware-Command-Center-for-macOS/releases/download/v2.3.0/AWCC-2.3.0-universal.dmg) for macOS 11 or later. It runs natively on Intel and Apple silicon. Open the disk image and drag **Alienware Command Center** into **Applications**. If you're updating, save your edits and quit the previous version first.
+Download the [universal DMG](https://github.com/1904458866/Alienware-Command-Center-for-macOS/releases/download/v2.3.1/AWCC-2.3.1-universal.dmg) for macOS 11 or later. It runs natively on Intel and Apple silicon. Open the disk image and drag **Alienware Command Center** into **Applications**. If you're updating, save your edits and quit the previous version first.
 
-[Apple silicon ZIP](https://github.com/1904458866/Alienware-Command-Center-for-macOS/releases/download/v2.3.0/AWCC-2.3.0-arm64.zip) · [Intel ZIP](https://github.com/1904458866/Alienware-Command-Center-for-macOS/releases/download/v2.3.0/AWCC-2.3.0-x86_64.zip) · [SHA-256 checksums](https://github.com/1904458866/Alienware-Command-Center-for-macOS/releases/download/v2.3.0/SHA256SUMS.txt) · [Release notes](https://github.com/1904458866/Alienware-Command-Center-for-macOS/releases/latest)
+[Apple silicon ZIP](https://github.com/1904458866/Alienware-Command-Center-for-macOS/releases/download/v2.3.1/AWCC-2.3.1-arm64.zip) · [Intel ZIP](https://github.com/1904458866/Alienware-Command-Center-for-macOS/releases/download/v2.3.1/AWCC-2.3.1-x86_64.zip) · [SHA-256 checksums](https://github.com/1904458866/Alienware-Command-Center-for-macOS/releases/download/v2.3.1/SHA256SUMS.txt) · [Release notes](https://github.com/1904458866/Alienware-Command-Center-for-macOS/releases/latest)
 
 The app uses an ad hoc signature and has not been notarized by Apple. macOS may block the first launch. AWCC uses the built-in macOS HID interface, so you don't need a separate Alienware mouse driver. Opening at login requires macOS 13 or later.
 
@@ -83,10 +83,10 @@ The script creates `AWCC/dist/Alienware Command Center.app` and a ZIP for the bu
 
 1. Connect your mouse by USB or plug in its original 2.4 GHz receiver and wake the mouse. If several models are connected, choose one in the device bar.
 2. Open **Preferences → App language** to choose **Follow macOS**, **English** or **简体中文**. By default, Chinese systems use Simplified Chinese and all other systems use English.
-3. Edit one section at a time. Connecting, waking and refreshing only read settings. Loading a preset updates the editor. **⌘S** saves the current section and reads it back for verification.
+3. Edit one section at a time. Connecting, waking and refreshing only read settings. Loading a preset updates the editor. **⌘S** saves the current section and reads it back for verification. On the Lighting tab, only edited zones are saved. With no edits, click **Sync lighting** to reapply the selected zones to the mouse.
 4. If the input test gets no data, check **System Settings → Privacy & Security → Input Monitoring**. Quit other mouse utilities if they are using the device.
 
-Presets and optional 30-day battery history stay on this Mac, grouped by model. Closing the window keeps the app running. **⌘Q** stops monitoring and quits.
+Presets and optional 30-day battery history stay on this Mac, grouped by model. Closing the window keeps the app running. **⌘Q** stops monitoring and quits. Enable **Hide Dock icon when the window closes** in Preferences to keep only the menu bar icon visible after closing the window.
 
 ## Contribute
 

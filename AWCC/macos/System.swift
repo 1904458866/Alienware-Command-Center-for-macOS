@@ -4,13 +4,15 @@ import ServiceManagement
 final class SystemControls: NSObject {
     static let menuKey = "AW610M.menuBar"
     static let dockKey = "AW610M.dock"
+    private static let hideDockKey = "AW610M.hideDockOnClose"
     private let defaults = UserDefaults.standard
     private let open: (String) -> Void
     private var status: NSStatusItem?
     private let details = NSMenuItem()
     private let icon: NSImage
     private var menuVisible: Bool { status != nil }
-    private var dockVisible: Bool { NSApp.activationPolicy() == .regular }
+    private var dockEnabled: Bool { defaults.bool(forKey: Self.dockKey) }
+    private var hideDockOnClose: Bool { defaults.bool(forKey: Self.hideDockKey) }
 
     init(icon: NSImage, open: @escaping (String) -> Void) {
         self.icon = icon
@@ -81,24 +83,31 @@ final class SystemControls: NSObject {
     }
 
     var state: [String: Any] {
-        ["login": loginState, "menuBar": menuVisible, "dock": dockVisible,
+        ["login": loginState, "menuBar": menuVisible, "dock": dockEnabled, "hideDockOnClose": hideDockOnClose,
          "language": AppLanguage.current.rawValue, "english": AppLanguage.current.usesEnglish]
+    }
+
+    func windowVisibilityChanged(_ visible: Bool) {
+        guard dockEnabled && hideDockOnClose else { return }
+        NSApp.setActivationPolicy(visible ? .regular : .accessory)
     }
 
     func set(_ option: String, enabled: Bool) throws {
         switch option {
-        case "menuBar" where enabled || dockVisible:
+        case "menuBar" where enabled || (dockEnabled && !hideDockOnClose):
             if enabled != menuVisible {
                 setMenu(enabled)
                 defaults.set(enabled, forKey: Self.menuKey)
             }
         case "dock" where enabled || menuVisible:
-            if enabled != dockVisible {
+            if enabled != dockEnabled {
                 guard NSApp.setActivationPolicy(enabled ? .regular : .accessory) else {
                     throw NSError(domain: App.name, code: 1, userInfo: [NSLocalizedDescriptionKey: tr("macOS 未允许更改程序坞图标。", "macOS did not allow the Dock icon to change.")])
                 }
                 defaults.set(enabled, forKey: Self.dockKey)
             }
+        case "hideDockOnClose" where menuVisible && dockEnabled:
+            defaults.set(enabled, forKey: Self.hideDockKey)
         case "login":
             guard #available(macOS 13, *) else { return }
             let service = SMAppService.mainApp
